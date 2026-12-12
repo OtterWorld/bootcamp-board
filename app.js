@@ -32,7 +32,7 @@ const str=v=>typeof v==='string'?v:'';
 const BADCH=/[\u0000-\u0008\u000B-\u001F\u007F\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 function clean(s,multi){
   s=String(s??'').replace(/\r\n?/g,'\n').replace(/\t/g,' ').replace(BADCH,'');
-  s=multi?s.replace(/[  ]+\n/g,'\n').replace(/\n{3,}/g,'\n\n'):s.replace(/\n+/g,' ');
+  s=multi?s.replace(/[ \u00a0]+\n/g,'\n').replace(/\n{3,}/g,'\n\n'):s.replace(/\n+/g,' ');
   return s.trim();
 }
 const okUrl=u=>/^https?:\/\/[^\s<>"'`]{1,290}$/i.test(String(u||''));
@@ -391,6 +391,9 @@ async function rpc(fn,body){
 // `store` is this device's copy of the database: short path -> compact record.
 // Every change is applied to it first (so the page reacts instantly), then sent.
 const store=new Map(),pending=new Set();
+// Every local save or delete gets a stamp, so a sync reply that was requested before
+// that change can't briefly bring the old version back.
+const touched=new Map();let tick=0;
 const FAST=4000,SLOW=30000,LOCALKEY='opsBoard2';
 let tok='',online=true,loaded=false,busy=false,needFull=false,lastRev=0,lastSync=0,delay=FAST,timer=0;
 
@@ -431,14 +434,14 @@ async function send(recs){
 async function saveMany(list){
   const recs=list.map(([kind,id,obj])=>[pathOf(kind,id),JSON.parse(JSON.stringify(ENC[kind](obj)))]);
   if(store.size+recs.filter(([p])=>!store.has(p)).length>MAXDOCS){fail(new Error('board is full'));return false}
-  recs.forEach(([p,r])=>store.set(p,r));rebuild();
+  recs.forEach(([p,r])=>{store.set(p,r);touched.set(p,++tick)});rebuild();
   let ok=true;for(let i=0;i<recs.length&&ok;i+=50)ok=await send(recs.slice(i,i+50));
   return ok;
 }
 const save=(kind,id,obj)=>saveMany([[kind,id,obj]]);
 async function remove(kind,id){
   const p=pathOf(kind,id);if(!store.has(p))return;
-  store.delete(p);rebuild();
+  store.delete(p);touched.set(p,++tick);rebuild();
   return send([[p,null]]);
 }
 // Sync downloads only what changed since the last revision this device saw.
@@ -448,12 +451,15 @@ async function sync(full){
   if(busy){if(full)needFull=true;return}
   // A device that hasn't synced for 6 hours reloads everything (old deletion markers get cleared).
   full=full||needFull||Date.now()-lastSync>6*36e5;needFull=false;busy=true;clearTimeout(timer);
+  const at=tick;                                          // local changes after this are newer than the reply
+  const mine=p=>pending.has(p)||(touched.get(p)||0)>at;
   try{
     const rows=await rpc('board_sync',{p_tok:tok,p_since:full?0:lastRev});
     if(!Array.isArray(rows))throw new Error('unexpected reply');
-    if(full){const keep=[...pending].filter(p=>store.has(p)).map(p=>[p,store.get(p)]);store.clear();lastRev=0;keep.forEach(([p,v])=>store.set(p,v))}
+    if(full){const keep=[...store.keys()].filter(mine).map(p=>[p,store.get(p)]);store.clear();lastRev=0;keep.forEach(([p,v])=>store.set(p,v))}
     let changed=full;
-    for(const x of rows){lastRev=Math.max(lastRev,+x.rev||0);if(pending.has(x.path))continue;changed=true;if(x.data==null)store.delete(x.path);else store.set(x.path,x.data)}
+    for(const x of rows){lastRev=Math.max(lastRev,+x.rev||0);if(mine(x.path))continue;changed=true;if(x.data==null)store.delete(x.path);else store.set(x.path,x.data)}
+    for(const [p,t] of touched)if(t<=at)touched.delete(p);
     online=true;loaded=true;lastSync=Date.now();
     if(changed)rebuild();
     delay=rows.length?FAST:Math.min(SLOW,Math.round(delay*1.5));
@@ -469,7 +475,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const locked=()=>document.body.classList.contains('locked');
 function lock(msg){
   tok='';try{localStorage.removeItem('opsTok');sessionStorage.removeItem('opsTok')}catch(e){}
-  clearTimeout(timer);store.clear();pending.clear();lastRev=0;lastSync=0;loaded=false;
+  clearTimeout(timer);store.clear();pending.clear();touched.clear();lastRev=0;lastSync=0;loaded=false;
   cards=new Map();retro=new Map();tech=new Map();people={};
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   document.body.classList.add('locked');
@@ -522,7 +528,7 @@ $('tCaps').maxLength=MAXCAPS*(LIM.cap+1);
 $('gTeam').textContent='Private board for '+NAMES.p1+', '+NAMES.p2+' and '+NAMES.p3+'. Enter the team password.';
 buildRetro();setView(location.hash.slice(1));
 if(CONFIG_MSG)note(CONFIG_MSG,true);
-try{tok=localStorage.getItem('opsTok')||sessionStorage.getItem('opsTok')||'';for(const k of ['opsPw','opsBoardLocal']){localStorage.removeItem(k);sessionStorage.removeItem(k)}}catch(e){}
+try{tok=localStorage.getItem('opsTok')||sessionStorage.getItem('opsTok')||''}catch(e){}
 if(!/^[0-9a-f]{48}$/.test(tok))tok='';
 setStatus();
 if(!ONLINE||tok)unlock();else lock('');

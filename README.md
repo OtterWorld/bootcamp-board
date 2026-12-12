@@ -124,6 +124,17 @@ are removed on the page and rejected by the database.
   project (error 402) instead of billing. A free project **pauses after a week without
   activity**; click **Restore** in the dashboard and the data is still there.
 
+## Tests
+Need Node and the local `sql/` folder (they skip without it):
+
+    cd tests && npm install
+    npm run test:db    # every database rule, in PGlite (Postgres in WebAssembly), ~1 min
+    npm run test:e2e   # the real page in headless Chrome against a local stand-in, a few min
+    npm test           # both
+
+The database tests also check that every `update`/`delete` in `sql/` has a `where`
+(Supabase refuses them otherwise, and PGlite can't show that).
+
 ## Demo mode
 Opened without its settings filled in (for example `index.html` straight from disk), the
 page runs on its own and saves to that browser only.

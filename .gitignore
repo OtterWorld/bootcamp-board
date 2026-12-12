@@ -5,3 +5,5 @@ sql/
 # Personal Claude Code settings
 .claude/settings.local.json
 .DS_Store
+# Test dependencies (npm install inside tests/)
+tests/node_modules/

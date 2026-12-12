@@ -41,8 +41,12 @@ The key meanings are commented next to each check in `sql/2-checks.sql` (`board.
   files in `sql/`, and update the phase files too so a fresh install matches.
 
 ## Testing
-- SQL: PGlite (Postgres in WASM with pgcrypto) in Node, loading the phase files in order;
-  it lacks pg_safeupdate, so also probe the live API (wrong password must return 200 null).
-- UI: headless Chrome against a local PostgREST-like server backed by PGlite.
+- `cd tests && npm install && npm test` (needs the local sql/ folder; skips without it).
+- `tests/db.test.mjs`: PGlite (Postgres in WASM with pgcrypto) loads phases 1-5 and checks
+  every rule, plus a source check that every update/delete has a where (PGlite lacks
+  pg_safeupdate, so also probe the live API: wrong password must return 200 null).
+- `tests/e2e.test.mjs`: headless Chrome runs the real page (only its address check and
+  placeholders patched) against a local PostgREST-like server backed by PGlite; the checks
+  run inside the page from `tests/e2e/browser-checks.js`.
 - Live smoke test without the password: `board_sync` with a fake token → 400 "bad session";
   reading `board` tables via REST → "Invalid schema: board".

@@ -1,0 +1,146 @@
+// Database tests: run the setup phases from ../sql/ in PGlite (Postgres compiled to
+// WebAssembly, with pgcrypto) and check every rule of the four web functions.
+// Run: cd tests && npm install && npm run test:db
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { setupSql, SUPABASE_ROLES as SUPA, SQL_DIR, PHASES } from "./helpers.mjs";
+
+const sql = setupSql();
+let pass = 0, failn = 0;
+const ok = (name, cond, extra='') => { if (cond) pass++; else failn++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : '')); };
+
+// all-or-nothing: a failure late in the script must leave nothing behind
+{ const db0 = new PGlite({ extensions: { pgcrypto } }); await db0.exec(SUPA);
+  let e0 = null; try { await db0.exec(sql.replace(/\ncommit;/, '\nselect 1/0;\ncommit;')); } catch (e) { e0 = e.message; }
+  try { await db0.exec('rollback'); } catch {}
+  const n = (await db0.query(`select count(*)::int n from pg_namespace where nspname = 'board'`)).rows[0].n;
+  ok('failed install leaves nothing behind', e0 && n === 0, e0 + ' / board schema count ' + n); }
+
+const db = new PGlite({ extensions: { pgcrypto } });
+const err = async (q, p=[]) => { try { await db.query(q, p); return null; } catch (e) { return e.message; } };
+const one = async (q, p=[]) => (await db.query(q, p)).rows[0];
+await db.exec(SUPA);
+await db.exec(sql);  ok('script runs', true);
+{ let e2 = null; try { await db.exec(sql); } catch (e) { e2 = e.message; } try { await db.exec('rollback'); } catch {}
+  ok('second run stops at already exists', /already exists/.test(e2 || ''), e2); }
+ok('short password refused', /12 to 200/.test(await err(`select board.set_password('short')`)));
+await db.query(`select board.set_password('correct horse battery staple')`);
+const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
+ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
+
+await db.exec('set role authenticated');
+ok('authenticated role cannot reach board schema', /permission denied for schema board/.test(await err('select * from board.sessions')));
+await db.exec('reset role; set role anon');
+ok('anon cannot reach board schema tables', /permission denied for schema board/.test(await err('select * from board.docs')));
+ok('anon cannot read the password hash', /permission denied/.test(await err('select * from board.secret')));
+ok('anon cannot set the password', /permission denied/.test(await err(`select board.set_password('x123456789012')`)));
+ok('anon cannot call internal helpers', /permission denied/.test(await err(`select board.clean('m','{}')`)));
+
+ok('wrong password gives no token', (await one(`select public.board_login('wrong password here', false) t`)).t === null);
+const tok = (await one(`select public.board_login('correct horse battery staple', true) t`)).t;
+ok('right password gives 48-hex token', /^[0-9a-f]{48}$/.test(tok));
+ok('fake token refused', /bad session/.test(await err(`select * from public.board_sync($1, 0)`, ['f'.repeat(48)])));
+
+const saveMany = items => err(`select public.board_save($1, $2::jsonb)`, [tok, JSON.stringify(items)]);
+const put = (path, data) => saveMany([[path, data]]);
+const del = path => saveMany([[path, null]]);
+ok('valid card saved', (await put('c/a1', { t: 'Set up lab', o: 1, k: 'linux', s: 'M', sp: 1, q: 5, junk: 'x'.repeat(50) })) === null);
+const saved = (await one(`select data from public.board_sync($1, 0) where path = 'c/a1'`, [tok])).data;
+ok('unknown keys stripped, defaults compacted', JSON.stringify(saved) === JSON.stringify({ k: 'linux', o: 1, q: 5, s: 'M', t: 'Set up lab', sp: 1 }), JSON.stringify(saved));
+ok('title over 100 refused', /too long/.test(await put('c/a2', { t: 'x'.repeat(101), o: 1 })));
+ok('empty title refused', /required/.test(await put('c/a2', { t: '   ', o: 1 })));
+ok('unknown member refused', /unknown member/.test(await put('c/a2', { t: 'x', o: 4 })));
+ok('4th member profile refused', /bad path/.test(await put('p/4', { r: 'x' })));
+ok('unknown path refused', /bad path/.test(await put('x/1', {})));
+ok('control character refused', /unusual/.test(await put('c/a2', { t: 'a\u0007b', o: 1 })));
+ok('text-direction trick refused', /unusual/.test(await put('c/a2', { t: 'invoice\u202efdp.exe', o: 1 })));
+ok('line break in one-line title refused', /unusual/.test(await put('c/a2', { t: 'a\nb', o: 1 })));
+ok('line break in notes allowed', (await put('c/a2', { t: 'ok', n: 'line1\nline2', o: 1 })) === null);
+ok('proof pending without proof refused', /proof/.test(await put('c/a3', { t: 'x', o: 1, c: 2 })));
+ok('done without verifier refused', /teammate/.test(await put('c/a3', { t: 'x', o: 1, c: 3, p: 'link' })));
+ok('done verified by owner refused', /teammate/.test(await put('c/a3', { t: 'x', o: 1, c: 3, p: 'link', v: 1 })));
+ok('done verified by teammate accepted', (await put('c/a3', { t: 'x', o: 1, c: 3, p: 'link', v: 2, d: '2026-12-12' })) === null);
+ok('impossible date refused', /bad value/.test(await put('c/a4', { t: 'x', o: 1, c: 3, p: 'l', v: 2, d: '2026-02-31' })));
+ok('fractional number refused', /bad value/.test(await put('c/a4', { t: 'x', o: 1, q: 1.5 })));
+ok('javascript: link refused', /https/.test(await put('t/b1', { n: 'Nmap', o: 1, l: [['javascript:alert(1)']] })));
+ok('link over 300 characters refused', /https/.test(await put('t/b1', { n: 'Nmap', o: 1, l: [['https://x.io/' + 'a'.repeat(300)]] })));
+ok('6 links refused', /up to 5/.test(await put('t/b1', { n: 'Nmap', o: 1, l: Array(6).fill(['https://nmap.org']) })));
+ok('valid technology saved', (await put('t/b1', { n: 'Nmap', o: 1, l: [['https://nmap.org', 'Docs'], ['https://x.io']], c: ['I can scan', 'I can read output'], d: 255 })) === null);
+const t1 = (await one(`select data from public.board_sync($1, 0) where path = 't/b1'`, [tok])).data;
+ok('capability bits trimmed to real capabilities', t1.d === 3, JSON.stringify(t1));
+for (let i = 2; i <= 20; i++) await put('t/b' + i, { n: 'T' + i, o: 1 });
+ok('21st technology for one person refused', /up to 20/.test(await put('t/b21', { n: 'T21', o: 1 })));
+ok('other person can still add technology', (await put('t/b21', { n: 'T21', o: 2 })) === null);
+ok('sprint length 10 refused', /bad value/.test(await put('m', { n: 1, l: 10, s: '2026-12-12' })));
+ok('sprint saved', (await put('m', { n: 1, l: 14, s: '2026-12-12' })) === null);
+
+const rev0 = Number((await one(`select max(rev) r from public.board_sync($1, 0)`, [tok])).r);
+ok('batch with one bad item rejected', /too long/.test(await saveMany([['c/m1', { t: 'ok', o: 1 }], ['c/m2', { t: 'x'.repeat(200), o: 1 }]])));
+ok('...and nothing from it saved', (await db.query(`select * from public.board_sync($1, $2)`, [tok, rev0])).rows.length === 0);
+ok('delete accepted', (await del('c/a1')) === null);
+const delta = (await db.query(`select path, data from public.board_sync($1, $2)`, [tok, rev0])).rows;
+ok('delta after delete holds only the deletion marker', delta.length === 1 && delta[0].path === 'c/a1' && delta[0].data === null, JSON.stringify(delta));
+ok('full sync leaves deleted items out', !(await db.query(`select path from public.board_sync($1, 0)`, [tok])).rows.some(r => r.path === 'c/a1'));
+ok('deleting sprint settings refused', /bad path/.test(await del('m')));
+ok('sprint settings cannot be deleted', (await db.query(`select path from public.board_sync($1, 0) where path = 'm'`, [tok])).rows.length === 1);
+
+ok('batch of 51 refused', /bad value/.test(await saveMany(Array(51).fill(['c/z', { t: 'x', o: 1 }]))));
+ok('batch of 50 accepted', (await saveMany(Array.from({ length: 50 }, (_, i) => ['c/z' + i, { t: 'x', o: 1 }]))) === null);
+ok('item that is not [path, record] refused', /bad path/.test(await saveMany([{ p: 'c/q' }])));
+ok('sprint numbers stored clean', (await put('m', { n: 2.0, l: 14, s: '2026-12-12' })) === null && JSON.stringify((await one(`select data from public.board_sync($1, 0) where path = 'm'`, [tok])).data) === '{"l":14,"n":2,"s":"2026-12-12"}');
+ok('retro demo kind left out', (await put('r/r1', { k: 0, t: 'hello', w: 1 })) === null && JSON.stringify((await one(`select data from public.board_sync($1, 0) where path = 'r/r1'`, [tok])).data) === '{"t":"hello","w":1}');
+await db.exec('reset role');
+await db.exec(`update board.docs set saved_at = now() - interval '8 days' where path = 'c/a1'`);
+await db.exec('set role anon');
+await put('c/z0', { t: 'touch', o: 1 });
+await db.exec('reset role');
+ok('deletion markers older than 7 days are cleared', (await db.query(`select 1 from board.docs where path = 'c/a1'`)).rows.length === 0);
+await db.exec('set role anon');
+for (let b = 0; b < 62; b++) {
+  const ids = Array.from({ length: 50 }, (_, i) => 'c/g' + b + '_' + i);
+  await saveMany(ids.map(id => [id, { t: 'x', o: 1 }])); await saveMany(ids.map(id => [id, null]));
+}
+await db.exec('reset role');
+const nm = (await db.query('select count(*)::int n from board.docs where data is null')).rows[0].n;
+await db.exec('set role anon');
+ok('at most 3000 deletion markers kept', nm === 3000, nm);
+// sliding renewal
+const tokShort = (await one(`select public.board_login('correct horse battery staple', false) t`)).t;
+await db.exec('reset role');
+await db.exec(`update board.sessions set expires = now() + interval '1 day' where remember;
+               update board.sessions set expires = now() + interval '1 hour' where not remember;`);
+await db.exec('set role anon');
+await db.query(`select * from public.board_sync($1, 0)`, [tok]);
+await db.query(`select * from public.board_sync($1, 0)`, [tokShort]);
+await db.exec('reset role');
+const ex = (await db.query(`select remember, extract(epoch from expires - now())/86400 as days from board.sessions order by remember`)).rows;
+await db.exec('set role anon');
+ok('"keep me signed in" session renewed to 30 days on use', ex.find(r => r.remember).days > 29.9, JSON.stringify(ex.map(r => [r.remember, Math.round(r.days * 100) / 100])));
+ok('normal session not extended', ex.find(r => !r.remember).days < 0.05);
+
+await db.query(`select public.board_logout($1)`, [tok]);
+ok('token dead after sign-out', /bad session/.test(await err(`select * from public.board_sync($1, 0)`, [tok])));
+for (let i = 0; i < 29; i++) await db.query(`select public.board_login('guess ' || $1, false)`, [i]); // 1 earlier wrong attempt -> 30
+ok('sign-ins pause after 30 wrong passwords', /too many attempts/.test(await err(`select public.board_login('correct horse battery staple', false)`)));
+ok('...while signed-in devices keep working', (await err(`select * from public.board_sync($1, 0)`, [tokShort])) === null);
+await db.exec('reset role');
+await db.query(`select board.set_password('another long password')`);
+await db.exec('set role anon');
+ok('password change signs everyone out', /bad session/.test(await err(`select * from public.board_sync($1, 0)`, [tokShort])));
+ok('new password works and the pause is cleared', /^[0-9a-f]{48}$/.test((await one(`select public.board_login('another long password', false) t`)).t));
+// Supabase refuses web-originated UPDATE/DELETE without WHERE (pg_safeupdate). PGlite
+// does not have that guard, so check the source of every phase instead.
+{ const bad = [];
+  for (const f of PHASES) {
+    const text = readFileSync(path.join(SQL_DIR, f), "utf8").replace(/--.*$/gm, "");
+    for (const st of text.split(";")) {
+      const m = st.match(/\b(update\s+board\.\w+|delete\s+from\s+board\.\w+)[\s\S]*/i);
+      if (m && !/\bwhere\b/i.test(m[0])) bad.push(f + ": " + m[1]);
+    }
+  }
+  ok("every update/delete in sql/ has a where clause", bad.length === 0, bad.join("; ")); }
+
+console.log(`\n${pass} passed, ${failn} failed`);
+process.exitCode = failn ? 1 : 0;

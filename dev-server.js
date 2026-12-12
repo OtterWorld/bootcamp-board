@@ -1,5 +1,5 @@
 // Local preview: node dev-server.js, then open http://localhost:8080
-// Serves index.html, app.js and config.js (nothing else), and fills config.js's
+// Serves index.html, app.js and config.js (nothing else), and fills their
 // placeholders from .env, the same way the GitHub deploy fills them from secrets.
 // No dependencies; only this computer can connect (127.0.0.1).
 'use strict';
@@ -24,7 +24,7 @@ http.createServer((req, res) => {
   const f = files[req.url.split('?')[0]];
   if (!f) { res.writeHead(404); return res.end('not found'); }
   let body = fs.readFileSync(path.join(root, f), 'utf8');
-  if (f === 'config.js' && url && key) {
+  if ((f === 'config.js' || f === 'index.html') && url && key) {   // same placeholders as the deploy
     body = body.split('__SUPABASE_URL__').join(url).split('__SUPABASE_PUBLISHABLE_KEY__').join(key);
   }
   res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : 'text/html', 'cache-control': 'no-store' });
