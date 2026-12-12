@@ -1,0 +1,59 @@
+# Publishes the board to GitHub Pages. Manual only: pushing does NOT deploy.
+# To deploy: repo > Actions > "Deploy board to GitHub Pages" > Run workflow (branch: main).
+# Fills config.js from two repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL              https://xxxx.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  sb_publishable_...
+# Only index.html, app.js and config.js are published.
+name: Deploy board to GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'   # publish only what is on main
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the site with the Supabase settings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SUPABASE_URL" =~ ^https://[a-z0-9-]+\.supabase\.co$ ]]; then
+            echo "::error::Secret SUPABASE_URL is missing or does not look like https://xxxx.supabase.co"; exit 1
+          fi
+          if [[ ! "$SUPABASE_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Secret SUPABASE_PUBLISHABLE_KEY is missing or is not an sb_publishable_ key"; exit 1
+          fi
+          mkdir _site
+          cp index.html app.js _site/
+          sed -e "s#__SUPABASE_URL__#${SUPABASE_URL}#" \
+              -e "s#__SUPABASE_PUBLISHABLE_KEY__#${SUPABASE_PUBLISHABLE_KEY}#" config.js > _site/config.js
+          if grep -q "__SUPABASE_" _site/config.js; then
+            echo "::error::config.js still has placeholders"; exit 1
+          fi
+          ls -la _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,7 @@
+# Real Supabase URL and key for local preview (see .env.example)
+.env
+# Database setup scripts: run by hand in Supabase, kept local
+sql/
+# Personal Claude Code settings
+.claude/settings.local.json
+.DS_Store
