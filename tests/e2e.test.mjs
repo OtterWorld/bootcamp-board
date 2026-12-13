@@ -80,6 +80,7 @@ server.close(); rmSync(profile, { recursive: true, force: true }); rmSync(www, {
 const m = dom.match(/<pre id="RESULT">([\s\S]*?)<\/pre>/);
 const lines = (m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : 'ERROR no results in the page').split('\n');
 for (const l of lines) console.log(l);
+if (m && !lines.includes('END')) lines.push('ERROR the page ran out of time before the last check');
 const passed = lines.filter(l => l.startsWith('PASS')).length, failed = lines.filter(l => /^(FAIL|ERROR)/.test(l)).length;
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed || !passed ? 1 : 0;

@@ -77,9 +77,10 @@ is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
    | `8-goals-and-probes.sql` | only for databases set up before goals and probes | a cleaned goal with `"k": ["s-ssh"]` |
    | `9-goal-measures.sql` | only for databases set up before short goals (run after 8) | a draft with `"st": ["Level 0"]` |
    | `10-tune-sync.sql` | only for databases set up before sync tuning (run after 9) | `rev_index` true, `auth_reads_first` true |
+   | `11-save-conflicts.sql` | only for databases set up before conflict checks (run after 10, before deploying) | `returns_json` true, `web_can_save` true |
 
-   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 10). Never run an
-   older fix after a newer one: fix 8 would put back the slower `board_save`. Any time
+   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 11). Never run an
+   older fix after a newer one (after fix 11 the database refuses them). Any time
    later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
    Supabase warns about "destructive operations", that is `create or replace` or the cleanup
    `delete` lines inside the functions; no saved data is touched.
@@ -167,6 +168,9 @@ and invisible text-direction characters are removed on the page and rejected by 
   check, start by checking every 4 seconds, and slow down to every 30 seconds while nothing
   changes. A "nothing changed" answer is 2 bytes, found through an index on the revision, and
   checking the session is a read: a "keep me signed in" session is renewed at most once a day.
+- No lost updates: each save says which revision it changed. If another device changed or
+  deleted the item in the meantime, the save is refused, undone and explained in the banner;
+  an open draft offers **Keep mine** or **Load latest** (`spec/sync`).
 - Deleted items leave a small marker (path, no data) for 7 days, so other devices learn about
   the deletion; at most 3000 markers are kept. Worst-case storage is well under the free plan's
   500 MB. On the free plan without a card there are no overage charges: over a limit, Supabase

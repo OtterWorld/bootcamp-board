@@ -114,6 +114,13 @@ Probes have their own **Probes** tab; a probe closed as "make it a goal" opens a
   baseline and target; health and verifier are dropped where they don't apply; status 5 is refused.
 
 ## 9. Later
+- **Next feature after spec/sync: why this goal, and what the outside world says.** Formulating
+  a goal should start from motivation, not only from a skill:
+  - Payoff: how will this goal help me in the next 2 to 3 months, in daily life or at work?
+  - Outside feedback: what did I learn about how a real industry works in this area: its limits,
+    the current approaches in other industries, and whether there is anything here for me to
+    pursue? Captured when the goal is finished, so the record shows what each goal opened up.
+  To be planned in this spec (new formulator questions, data keys, record view) before building.
 - History of check-ins (today only the last one is kept).
 - Weekly review screen for the whole team.
 - Reminders outside the board (email, chat).

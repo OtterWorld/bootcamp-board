@@ -27,12 +27,17 @@ await db.exec(sql);  ok('script runs', true);
   ok('second run stops at already exists', /already exists/.test(e2 || ''), e2); }
 ok('short password refused', /12 to 200/.test(await err(`select board.set_password('short')`)));
 await db.query(`select board.set_password('correct horse battery staple')`);
-// Fix 10 on top of an installed database: it is safe to run again and keeps the web grants.
-{ const fix10 = path.join(SQL_DIR, '10-tune-sync.sql');
-  let e10 = null; try { await db.exec(readFileSync(fix10, 'utf8')); } catch (e) { e10 = e.message; }
+// Fix 11 on top of an installed database: safe to run again, the web key can still save, and an
+// older fix (10) can no longer put back the board_save without conflict checks.
+{ const run = async file => { try { await db.exec(readFileSync(path.join(SQL_DIR, file), 'utf8')); return null; } catch (e) { try { await db.exec('rollback'); } catch {} return e.message; } };
+  const e11 = await run('11-save-conflicts.sql');
   const r = await one(`select exists (select 1 from pg_indexes where schemaname = 'board' and indexname = 'docs_rev') ix,
-                              has_function_privilege('anon', 'public.board_save(text, jsonb)', 'execute') g`);
-  ok('fix 10 runs on an installed database, index in place, grants kept', !e10 && r.ix && r.g, e10 || JSON.stringify(r)); }
+                              has_function_privilege('anon', 'public.board_save(text, jsonb)', 'execute') g,
+                              pg_get_function_result('public.board_save(text, jsonb)'::regprocedure) t`);
+  ok('fix 11 runs on an installed database, grants kept, reply is JSON', !e11 && r.ix && r.g && r.t === 'jsonb', e11 || JSON.stringify(r));
+  const e10 = await run('10-tune-sync.sql');
+  ok('older fix 10 refused after fix 11', /return type/.test(e10 || ''), e10);
+  ok('...and board_save still replies with JSON', (await one(`select pg_get_function_result('public.board_save(text, jsonb)'::regprocedure) t`)).t === 'jsonb'); }
 const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
 ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
 
@@ -145,6 +150,35 @@ ok('goal and probe can be deleted', (await saveMany([['g/g3', null], ['q/q3', nu
 
 ok('batch of 51 refused', /bad value/.test(await saveMany(Array(51).fill(['c/z', { t: 'x', o: 1 }]))));
 ok('batch of 50 accepted', (await saveMany(Array.from({ length: 50 }, (_, i) => ['c/z' + i, { t: 'x', o: 1 }]))) === null);
+// spec/sync: bases, conflicts, no-op saves and replies
+{ const reply = async items => (await one(`select public.board_save($1, $2::jsonb) r`, [tok, JSON.stringify(items)])).r;
+  const rows = async () => (await db.query(`select path, data, rev from public.board_sync($1, 1)`, [tok])).rows;
+  const row = async p => (await rows()).find(x => x.path === p);
+  const r1 = (await reply([['c/s1', { t: 'one', o: 1 }, 0]]))['c/s1'];
+  ok('base 0 on a new path: saved, reply gives its revision', r1 > 0 && Number((await row('c/s1')).rev) === r1, r1);
+  const r2 = (await reply([['c/s1', { t: 'two', o: 1 }, r1]]))['c/s1'];
+  ok('matching base: saved with a higher revision', r2 > r1 && (await row('c/s1')).data.t === 'two', r2);
+  const e3 = await saveMany([['c/s1', { t: 'three', o: 1 }, r1], ['c/s2', { t: 'x', o: 1 }, 0]]);
+  ok('stale base: conflict names the path and current revision', e3 === 'conflict: c/s1 ' + r2, e3);
+  ok('...and nothing in the batch is saved', (await row('c/s1')).data.t === 'two' && !(await row('c/s2')));
+  ok('base 0 on an existing item: conflict', /^conflict: c\/s1 \d+$/.test(await saveMany([['c/s1', { t: 'new', o: 1 }, 0]]) || ''));
+  const same = await reply([['c/s1', { t: 'two', o: 1 }, r1]]);
+  ok('identical record with an old base: accepted, revision unchanged', same['c/s1'] === r2 && Number((await row('c/s1')).rev) === r2, JSON.stringify(same));
+  ok('delete with a stale base: conflict', /^conflict: c\/s1 /.test(await saveMany([['c/s1', null, r1]]) || '') && (await row('c/s1')).data);
+  const r3 = (await reply([['c/s1', null, r2]]))['c/s1'];
+  ok('delete with the current base: deleted', r3 > r2 && (await row('c/s1')).data === null, r3);
+  ok('editing an item deleted meanwhile: conflict marked deleted', (await saveMany([['c/s1', { t: 'back', o: 1 }, r2]])) === 'conflict: c/s1 ' + r3 + ' deleted');
+  ok('deleting an already deleted item: accepted, same revision', (await reply([['c/s1', null, r1]]))['c/s1'] === r3);
+  ok('deleting a path that never existed: accepted, revision 0', (await reply([['c/never', null, 7]]))['c/never'] === 0);
+  ok('base on a path with no row at all: conflict marked deleted', (await saveMany([['c/gone', { t: 'x', o: 1 }, 42]])) === 'conflict: c/gone 0 deleted');
+  ok('re-creating a deleted item from its delete revision: saved', (await reply([['c/s1', { t: 'back', o: 1 }, r3]]))['c/s1'] > r3);
+  const nb = await reply([['c/s3', { t: 'x', o: 1 }], ['c/s3b', { t: 'y', o: 1 }, null]]);
+  ok('items without a base: saved as before, reply lists them', nb['c/s3'] > 0 && nb['c/s3b'] > nb['c/s3'], JSON.stringify(nb));
+  ok('negative base refused', /bad value/.test(await saveMany([['c/s3', { t: 'z', o: 1 }, -1]]) || ''));
+  ok('fractional base refused', /bad value/.test(await saveMany([['c/s3', { t: 'z', o: 1 }, 1.5]]) || ''));
+  ok('text base refused', /bad value/.test(await saveMany([['c/s3', { t: 'z', o: 1 }, '3']]) || ''));
+  ok('same path twice with the same base: the second conflicts', /^conflict: c\/s4 /.test(await saveMany([['c/s4', { t: 'a', o: 1 }, 0], ['c/s4', { t: 'b', o: 1 }, 0]]) || '') && !(await row('c/s4')));
+  await saveMany([['c/s1', null], ['c/s3', null], ['c/s3b', null]]); }
 ok('item that is not [path, record] refused', /bad path/.test(await saveMany([{ p: 'c/q' }])));
 ok('sprint numbers stored clean', (await put('m', { n: 2.0, l: 14, s: '2026-12-12' })) === null && JSON.stringify((await one(`select data from public.board_sync($1, 0) where path = 'm'`, [tok])).data) === '{"l":14,"n":2,"s":"2026-12-12"}');
 ok('retro demo kind left out', (await put('r/r1', { k: 0, t: 'hello', w: 1 })) === null && JSON.stringify((await one(`select data from public.board_sync($1, 0) where path = 'r/r1'`, [tok])).data) === '{"t":"hello","w":1}');

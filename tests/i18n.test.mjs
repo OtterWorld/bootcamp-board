@@ -36,7 +36,7 @@ const sets = {
   'col.': ['backlog', 'doing', 'proof', 'done'], 'status.': ['draft', 'active', 'proof', 'done', 'dropped'],
   'health.': ['ok', 'risk', 'blocked'], 'track.': ['undecided', 'appsec', 'blue', 'red'], 'size.': ['S', 'M', 'L'],
   'state.': ['owned', 'active', 'scouted', 'next', 'fog'], 'outcome.': ['goal', 'later', 'notforme'],
-  'pace.': ['ahead', 'on', 'behind'], 'techLevel.': ['1', '2', '3', '4'], 'sg.save.': ['idle', 'needTitle', 'saving', 'saved'],
+  'pace.': ['ahead', 'on', 'behind'], 'techLevel.': ['1', '2', '3', '4'], 'sg.save.': ['idle', 'needTitle', 'saving', 'saved', 'conflict', 'gone'],
   'check.': ['named', 'provable', 'short', 'measurable', 'grounded', 'startable', 'focused'],
   'tab.': ['goals', 'board', 'probes', 'map', 'skills', 'learn', 'retro'],
   'retro.': ['demo', 'keep', 'change', 'try', 'demo.hint', 'keep.hint', 'change.hint', 'try.hint'],

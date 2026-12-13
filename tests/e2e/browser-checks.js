@@ -5,7 +5,9 @@ const $ = id => document.getElementById(id);
 const qa = (s, root = document) => [...root.querySelectorAll(s)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms = 40000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (f()) return true; } catch { /* not yet */ } await sleep(150); } return false; };
-const P = (name, cond, extra) => out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : ''));
+// Results are written as they come, so a run cut short by Chrome's time budget still shows how far it got.
+const show = () => { let d = document.getElementById('RESULT'); if (!d) { d = document.createElement('pre'); d.id = 'RESULT'; document.body.appendChild(d); } d.textContent = out.join('\n'); };
+const P = (name, cond, extra) => { out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); show(); };
 const api = async (fn, b) => { const r = await fetch('/rest/v1/rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: 'x' }, body: JSON.stringify(b) }); const t = await r.text(); return t ? JSON.parse(t) : null; };
 function setv(el, v) {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -203,6 +205,64 @@ const TODAY = ymd(new Date());
     await until(() => !$('draftForm') && synced());
     document.querySelector('[data-f="all"]').click();
 
+    // spec/sync: no lost updates
+    const bannerHas = (...xs) => $('banner') && xs.every(x => $('banner').textContent.includes(x));
+    // 11. a check-in from an older copy cannot undo a teammate's verification
+    const cfg = { t: 'Conflict goal', o: 1, w: 'A thing to show', u: plus(5), sd: TODAY };
+    await api('board_save', { p_tok: tok2, p_items: [['g/cf1', cfg]] });
+    document.querySelector('[data-f="p1"]').click();
+    await tab('goals');
+    await until(() => goalByTitle('Conflict goal'), 60000);
+    goalByTitle('Conflict goal').querySelector('[data-checkin]').click();
+    await until(() => $('checkinForm'));
+    await api('board_save', { p_tok: tok2, p_items: [['g/cf1', { ...cfg, s: 2, p: 'https://example.com/proof', v: 2, d: TODAY }]] });
+    P('this page syncs the verification while the check-in is open', await until(() => !goalByTitle('Conflict goal') && document.querySelector('[data-finished="cf1"]'), 60000));
+    document.querySelector('input[name="ciHealth"][value="blocked"]').click();
+    $('checkinForm').requestSubmit();
+    P('check-in from the older copy refused, banner names the goal', await until(() => bannerHas('Conflict goal', 'another device')), $('banner') && $('banner').textContent);
+    let cf = (await rows()).find(r => r.path === 'g/cf1');
+    P('server keeps the verification', cf.data.s === 2 && cf.data.v === 2 && !('hl' in cf.data), JSON.stringify(cf.data));
+    P('page still shows the goal as done', await until(() => document.querySelector('[data-finished="cf1"]') && !goalByTitle('Conflict goal')));
+    $('banner').click();
+
+    // 13. a draft changed on another device while its form is open
+    $('newDraft').click(); await until(() => $('dTitle'));
+    setv($('dTitle'), 'Shared draft');
+    await until(() => $('draftState').textContent === 'Draft saved' && synced());
+    const sd = (await rows()).find(r => live(r) && r.path.startsWith('g/') && r.data.t === 'Shared draft');
+    await api('board_save', { p_tok: tok2, p_items: [[sd.path, { ...sd.data, t: 'Shared draft (other device)' }]] });
+    setv($('dDoneWhen'), 'Typed here after the other change');
+    P('draft form shows the conflict and offers a choice', await until(() => $('draftState').textContent === 'Changed on another device' && $('keepMine') && $('loadLatest')), $('draftState').textContent);
+    P('the typed text stays in the form', $('dDoneWhen').value === 'Typed here after the other change' && $('dTitle').value === 'Shared draft');
+    $('keepMine').click();
+    P('Keep mine saves the form over the other version', await until(() => $('draftState').textContent === 'Draft saved' && synced()), $('draftState').textContent);
+    let sdr = (await rows()).find(r => r.path === sd.path);
+    P('server holds the form\'s text', sdr.data.t === 'Shared draft' && sdr.data.w === 'Typed here after the other change', JSON.stringify(sdr.data));
+    await api('board_save', { p_tok: tok2, p_items: [[sd.path, { ...sdr.data, t: 'Renamed elsewhere' }]] });
+    setv($('dTitle'), 'Shared draft v2');
+    P('a second change elsewhere is caught too', await until(() => $('draftState').textContent === 'Changed on another device'), $('draftState').textContent);
+    await until(() => document.querySelector(`[data-draft="${sd.path.slice(2)}"]`)?.textContent === 'Renamed elsewhere', 60000);
+    $('loadLatest').click();
+    P('Load latest shows the other version', await until(() => $('dTitle') && $('dTitle').value === 'Renamed elsewhere' && $('draftState').textContent === 'Draft saved'), $('dTitle') && $('dTitle').value);
+    sdr = (await rows()).find(r => r.path === sd.path);
+    P('nothing from the abandoned form was saved', sdr.data.t === 'Renamed elsewhere', JSON.stringify(sdr.data));
+    $('banner')?.click();
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    await until(() => !$('draftForm') && synced());
+    document.querySelector('[data-f="all"]').click();
+
+    // 14. a card deleted on another device while it is open here
+    await api('board_save', { p_tok: tok2, p_items: [['c/cd1', { t: 'Gone card', o: 1 }]] });
+    await tab('board');
+    await until(() => cardByTitle('Gone card'), 60000);
+    cardByTitle('Gone card').click(); await until(() => $('cardForm'));
+    await api('board_save', { p_tok: tok2, p_items: [['c/cd1', null]] });
+    setv($('fTitle'), 'Gone card, edited'); $('cardForm').requestSubmit();
+    P('editing a card deleted elsewhere: refused as deleted', await until(() => bannerHas('Gone card', 'deleted on another device')), $('banner') && $('banner').textContent);
+    P('the card stays deleted, here and on the server', await until(() => !cardByTitle('Gone card') && !cardByTitle('Gone card, edited'))
+      && !live((await rows()).find(r => r.path === 'c/cd1')));
+    $('banner').click();
+
     // another device: add, change and delete; this page picks it up through delta sync
     await tab('board');
     await api('board_save', { p_tok: tok2, p_items: [['c/remote1', { t: 'Added on another device', o: 3 }]] });
@@ -216,10 +276,12 @@ const TODAY = ymd(new Date());
     await api('board_save', { p_tok: tok2, p_items: [['t/x1', { n: 'Burp Suite', o: 1, k: 'w-proxy', c: ['I can intercept', 'I can replay'] }]] });
     await tab('learn');
     P('learning stack shows the technology', await until(() => qa('.tb').length === 1, 60000));
-    qa('.tb .caps input')[1].click();
-    await until(() => synced()); await sleep(400);
+    // 12. two quick saves of the same item from this device do not conflict with each other
+    qa('.tb .caps input')[0].click(); await sleep(30); qa('.tb .caps input')[1].click();
+    await until(() => synced()); await sleep(600);
     const t = (await rows()).find(r => r.path === 't/x1').data;
-    P('second capability stored as bit value 2', t.d === 2, JSON.stringify(t));
+    P('two quick ticks both stored (bits 1 + 2)', t.d === 3, JSON.stringify(t));
+    P('...without a conflict', !$('banner'), $('banner') && $('banner').textContent);
 
     // cleaning and escaping
     await tab('board'); $('addCard').click(); await until(() => $('cardForm'));
@@ -273,5 +335,5 @@ const TODAY = ymd(new Date());
     const after = await fetch('/rest/v1/rpc/board_sync', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: 'x' }, body: JSON.stringify({ p_tok: tok2, p_since: 0 }) });
     P('other device session still valid', after.ok);
   } catch (e) { out.push('ERROR ' + e.stack); }
-  const d = document.createElement('pre'); d.id = 'RESULT'; d.textContent = out.join('\n'); document.body.appendChild(d);
+  out.push('END'); show();
 })();

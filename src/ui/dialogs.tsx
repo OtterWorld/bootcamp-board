@@ -77,7 +77,7 @@ function CardForm({ ed, close }: { ed: CardEd; close: () => void }) {
       id: old?.id ?? uid('c'), title: tt, proof: p, notes: clean(notes, true), owner, col, skill, size,
       tech: b.techs.has(tech) ? tech : '', goal: b.goals.has(goal) ? goal : '', sprint: old?.sprint ?? b.meta.num,
       ord: !old || old.col !== col ? Date.now() : old.ord, verifiedBy: old?.verifiedBy ?? '', doneAt: old?.doneAt ?? '',
-      archived: old?.archived ?? false,
+      archived: old?.archived ?? false, _v: old?._v,
     };
     if (toDone) { c.verifiedBy = me; c.doneAt = ymd(new Date()); }
     if (col !== 'done') { c.verifiedBy = ''; c.doneAt = ''; }
@@ -283,7 +283,7 @@ function ProbeForm({ ed, close }: { ed: ProbeEd; close: () => void }) {
     if (closing && (!f || !outcome)) return setWarn(t('probe.needFinding'));
     const p: Probe = {
       id: old?.id ?? uid('q'), question: q, owner, hours: h, open: !closing, finding: f, outcome: closing ? outcome : '',
-      skills, sprint: old?.sprint ?? b.meta.num, closedAt: closing ? (old?.closedAt || ymd(new Date())) : '',
+      skills, sprint: old?.sprint ?? b.meta.num, closedAt: closing ? (old?.closedAt || ymd(new Date())) : '', _v: old?._v,
     };
     void save(['probes', p.id, p]);
     close();
@@ -355,7 +355,7 @@ function TechForm({ old, close }: { old?: Tech; close: () => void }) {
     if ((!old || old.owner !== owner) && [...b.techs.values()].filter(x => x.owner === owner).length >= MAX.techPerPerson)
       return setWarn(t('tech.tooMany', { n: MAX.techPerPerson }));
     const prev = new Map((old?.caps ?? []).map(c => [c.t, c.done]));
-    const tc: Tech = { id: old?.id ?? uid('t'), name: n, owner, skill, links: ls, caps: lines.map(s => ({ t: s, done: !!prev.get(s) })), notes: clean(notes, true) };
+    const tc: Tech = { id: old?.id ?? uid('t'), name: n, owner, skill, links: ls, caps: lines.map(s => ({ t: s, done: !!prev.get(s) })), notes: clean(notes, true), _v: old?._v };
     close();
     void save(['tech', tc.id, tc]);
   };
@@ -405,7 +405,7 @@ function PersonForm({ id, close }: { id: PersonId; close: () => void }) {
   const [track, setTrack] = useState<Track>(p.track);
   const [goal, setGoal] = useState(p.goal);
   return (
-    <form id="personForm" onSubmit={e => { e.preventDefault(); close(); void save(['people', id, { role: clean(role), track, goal: clean(goal, true) }]); }}>
+    <form id="personForm" onSubmit={e => { e.preventDefault(); close(); void save(['people', id, { role: clean(role), track, goal: clean(goal, true), _v: p._v }]); }}>
       <h2>{t('person.edit', { name: NAMES[id] })}</h2>
       <Field label={t('person.role')} id="pRole" value={role} onChange={setRole} max={LIM.role} autoFocus />
       <label>{t('person.track')}
