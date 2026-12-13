@@ -56,7 +56,7 @@ is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
 
 ## Files
 - `index.html`, `src/` (the app), `vite.config.ts`, `tsconfig.json`, `package.json`.
-- `spec/`: feature specs, one folder per model (short goals, board, skills, map, i18n). Plan
+- `spec/`: feature specs, one folder per model (short goals, board, skills, map, i18n, sync, sign-in). Plan
   a feature there first, then build it.
 - `.github/workflows/pages.yml`: the deploy (manual only).
 - `tests/`: translation, database and browser tests.
@@ -90,11 +90,13 @@ is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
    | `11-save-conflicts.sql` | only for databases set up before conflict checks (run after 10, before deploying) | `returns_json` true, `web_can_save` true |
    | `12-goal-blocks.sql` | only for databases set up before the goal builder (run after 11, before deploying) | a cleaned draft with `"bl": ["s-firewall", "fw-bots"]` |
    | `13-fun-check.sql` | only for databases set up before the fun check (run after 12, before deploying) | a done goal with `"fn": 1` |
+   | `14-session-limit.sql` | only for databases set up before the 3-device limit (run after 13, before deploying) | `login_has_limit` true, `web_can_sign_out` true, `signed_in` 0 to 3 |
 
-   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 13). Never run an
-   older fix after a newer one (fix 10 is refused once 11 is in, fix 12 once 13 is in). Any time
-   later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
-   Supabase warns about "destructive operations", that is `create or replace` or the cleanup
+   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 14). Never run an
+   older fix after a newer one (fix 10 is refused once 11 is in, fix 12 once 13 is in, fix 7
+   once 14 is in). Any time later, `sql/health.sql` (read-only) shows one row per check: `ok`,
+   `info` or `CHECK`, and `sql/kill-switch.sql` signs everyone out (and optionally sets a new
+   password). If Supabase warns about "destructive operations", that is `create or replace` or the cleanup
    `delete` lines inside the functions; no saved data is touched.
 
 3. For phase 6, replace `CHANGE-ME` with your own password (12 to 200 characters) in the
@@ -158,6 +160,13 @@ and invisible text-direction characters are removed on the page and rejected by 
   (12 hours, or 30 days with "keep me signed in", renewed while the device is in use); the
   device keeps the token, never the password, and the database keeps only the token's hash.
   **Sign out** ends the session on the server.
+- At most 3 devices are signed in at a time. While 3 are, every sign-in is refused before the
+  password is checked ("All places are taken"), so nobody can guess the password then either.
+  A place frees up when a device signs out or its session expires; **Sign out other devices**
+  (footer) ends every session but this one. Plan: `spec/sign-in/README.md`.
+- **Kill switch** (owner, Supabase SQL editor): `sql/kill-switch.sql` signs every device out at
+  once; with a new password typed into it in the editor, it also changes the password. Use it
+  when a device or the password may be in the wrong hands, or when all places are stuck.
 - 30 wrong passwords in a row (each within 10 minutes of the last) pause new sign-ins for
   10 minutes; people already signed in keep working.
 - The database checks every save field by field and stores only known fields. Cards and goals

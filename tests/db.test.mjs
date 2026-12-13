@@ -1,7 +1,7 @@
 // Database tests: run the setup phases from ../sql/ in PGlite (Postgres compiled to
 // WebAssembly, with pgcrypto) and check every rule of the four web functions.
 // Run: cd tests && npm install && npm run test:db
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
@@ -50,8 +50,18 @@ await db.query(`select board.set_password('correct horse battery staple')`);
   ok('older fix 12 refused after fix 13', /fix 13 is already in/.test(e12b || ''), e12b);
   const c13b = await one(`select board.clean('g/test', '{"t": "x", "o": 2, "s": 2, "p": "shown", "v": 1, "fn": 3}')::text c`);
   ok('...and the answer is still kept', /"fn": 3/.test(c13b.c), c13b.c);
-  const body = f => { const t = readFileSync(path.join(SQL_DIR, f), 'utf8'); const i = t.indexOf('function board.clean('); return t.slice(i, t.indexOf('end $$;', i)); };
-  ok('fix 13 restates board.clean exactly as phase 2 has it', body('13-fun-check.sql') === body('2-checks.sql')); }
+  const body = (f, fn = 'board.clean(') => { const t = readFileSync(path.join(SQL_DIR, f), 'utf8'); const i = t.indexOf('function ' + fn); return i < 0 ? 'missing ' + fn : t.slice(i, t.indexOf('end $$;', i)); };
+  ok('fix 13 restates board.clean exactly as phase 2 has it', body('13-fun-check.sql') === body('2-checks.sql'));
+  // Fix 14 (three signed-in devices): runs twice, board_logout gets its new reply and keeps the
+  // web key's permission, and fix 7 can no longer put back the old board_login.
+  const e14 = await run('14-session-limit.sql'), e14b = await run('14-session-limit.sql');
+  const r14 = await one(`select has_function_privilege('anon', 'public.board_logout(text, boolean)', 'execute') g,
+                                pg_get_function_result('public.board_logout(text, boolean)'::regprocedure) t`);
+  ok('fix 14 runs twice on an installed database, web key can still sign out', !e14 && !e14b && r14.g && r14.t === 'integer', e14 || e14b || JSON.stringify(r14));
+  const e7 = await run('7-fix-login.sql');
+  ok('older fix 7 refused after fix 14', /fix 14 is already in/.test(e7 || ''), e7);
+  ok('fix 14 restates board_login and board_logout exactly as phase 4 has them',
+     ['public.board_login(', 'public.board_logout('].every(fn => body('14-session-limit.sql', fn) === body('4-web-functions.sql', fn))); }
 const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
 ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
 
@@ -274,11 +284,54 @@ await db.exec('reset role');
 await db.query(`select board.set_password('another long password')`);
 await db.exec('set role anon');
 ok('password change signs everyone out', /bad session/.test(await err(`select * from public.board_sync($1, 0)`, [tokShort])));
-ok('new password works and the pause is cleared', /^[0-9a-f]{48}$/.test((await one(`select public.board_login('another long password', false) t`)).t));
+const s1 = (await one(`select public.board_login('another long password', false) t`)).t;
+ok('new password works and the pause is cleared', /^[0-9a-f]{48}$/.test(s1));
+// At most three signed-in devices (spec/sign-in). s1 holds the first place.
+{ const pw = 'another long password', TOK = /^[0-9a-f]{48}$/;
+  const login = async p => { try { return (await one(`select public.board_login($1, false) t`, [p])).t; } catch (e) { return e.message; } };
+  const asOwner = async q => { await db.exec('reset role'); try { return await one(q); } finally { await db.exec('set role anon'); } };
+  const alive = async t => (await err(`select * from public.board_sync($1, 0)`, [t])) === null;
+  const s2 = await login(pw), s3 = await login(pw);
+  ok('three devices can sign in', [s1, s2, s3].every(x => TOK.test(x)), [s2, s3].join(' / '));
+  ok('a fourth sign-in is refused while three are signed in', /all places taken/.test(await login(pw)));
+  const f0 = (await asOwner(`select fails from board.secret`)).fails;
+  ok('...a wrong password too, and it is not counted as a guess', /all places taken/.test(await login('wrong password here')) && (await asOwner(`select fails from board.secret`)).fails === f0);
+  await db.exec('reset role');
+  await db.query(`update board.sessions set expires = now() - interval '1 minute' where tok_hash = encode(extensions.digest($1, 'sha256'), 'hex')`, [s3]);
+  await db.exec('set role anon');
+  const s4 = await login(pw);
+  ok('an expired session frees its place', TOK.test(s4), s4);
+  ok('signing out one device replies 1 (what older pages send)', (await one(`select public.board_logout($1) n`, [s2])).n === 1);
+  const s5 = await login(pw);
+  ok('...and frees a place', TOK.test(s5), s5);
+  ok('signing out the others needs a live session', /bad session/.test(await err(`select public.board_logout($1, true)`, ['f'.repeat(48)])));
+  ok('...and a fake token ends nothing', /all places taken/.test(await login(pw)) && await alive(s4) && await alive(s5));
+  ok('sign out other devices ends the other two and says so', (await one(`select public.board_logout($1, true) n`, [s1])).n === 2);
+  ok('...keeps this device signed in', await alive(s1));
+  ok('...and the others are signed out', !(await alive(s4)) && !(await alive(s5)));
+  ok('signing out an ended session replies 0', (await one(`select public.board_logout($1) n`, [s4])).n === 0);
+  ok('places are free again', TOK.test(await login(pw)));
+  ok('never more than 3 sessions', (await asOwner(`select count(*)::int n from board.sessions`)).n <= 3); }
+// Kill switch (sql/kill-switch.sql, owner only): signs everyone out, optionally a new password.
+{ const ks = readFileSync(path.join(SQL_DIR, 'kill-switch.sql'), 'utf8'), SLOT = "new_password text := '';";
+  const withPw = p => ks.replace(SLOT, () => `new_password text := '${p}';`);
+  const run = async t => { try { await db.exec(t); return null; } catch (e) { try { await db.exec('rollback'); } catch {} return e.message; } };
+  const signedIn = async () => (await one(`select count(*)::int n from board.sessions`)).n;
+  const login = async p => (await one(`select public.board_login($1, false) t`, [p])).t;
+  await db.exec('reset role');
+  ok('kill switch has one password slot, empty', ks.split(SLOT).length === 2);
+  const k1 = await run(ks);
+  ok('kill switch signs everyone out and keeps the password', !k1 && (await signedIn()) === 0 && /^[0-9a-f]{48}$/.test(await login('another long password')), k1);
+  const k2 = await run(withPw('short'));
+  ok('...a too-short new password changes nothing, not even the sign-outs', /12 to 200/.test(k2 || '') && (await signedIn()) === 1, k2);
+  const k3 = await run(withPw('a brand new long password'));
+  ok('...with a new password: everyone out, old password refused, new one works',
+     !k3 && (await signedIn()) === 0 && (await login('another long password')) === null && /^[0-9a-f]{48}$/.test(await login('a brand new long password')), k3);
+  await db.exec('set role anon'); }
 // Supabase refuses web-originated UPDATE/DELETE without WHERE (pg_safeupdate). PGlite
-// does not have that guard, so check the source of every phase instead.
+// does not have that guard, so check the source of every phase and fix instead.
 { const bad = [];
-  for (const f of PHASES) {
+  for (const f of readdirSync(SQL_DIR).filter(f => f.endsWith('.sql'))) {   // the phases and every fix
     const text = readFileSync(path.join(SQL_DIR, f), "utf8").replace(/--.*$/gm, "");
     for (const st of text.split(";")) {
       const m = st.match(/\b(update\s+board\.\w+|delete\s+from\s+board\.\w+)[\s\S]*/i);

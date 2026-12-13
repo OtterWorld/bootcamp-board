@@ -17,7 +17,7 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   - `src/i18n/`: `t(key, params)` / `tn(key, n)` (plurals via `Intl.PluralRules`), flat catalogs
     `en.json` and `ru.json`, plus `ru.library.json` for skill, area and route texts. The
     language is kept in localStorage `opsLang`.
-- `spec/`: feature specs, one folder per model (`short-goals`, `board`, `skills`, `map`, `i18n`).
+- `spec/`: feature specs, one folder per model (`short-goals`, `board`, `skills`, `map`, `i18n`, `sync`, `sign-in`).
 - The Supabase URL and publishable key come only from env `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`,
   compiled in by `vite.config.ts` (`__BOARD_URL__`, `__BOARD_KEY__`; it also fills the CSP placeholder
   `__SUPABASE_URL__` in index.html). Online: GitHub repository secrets, used by `.github/workflows/pages.yml`,
@@ -27,8 +27,10 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   only pass/fail, never the values.
 - Database: Supabase (free plan). The page calls four Postgres functions through Supabase's
   auto-generated REST layer (PostgREST): `POST /rest/v1/rpc/<name>` with JSON keys = parameter names.
-  - `board_login(p_pw, p_remember)` → 48-hex session token or null
-  - `board_logout(p_tok)`
+  - `board_login(p_pw, p_remember)` → 48-hex session token or null; error `all places taken` while 3
+    sessions are live (checked before the password, spec/sign-in)
+  - `board_logout(p_tok, p_others default false)` → number of sessions ended; `p_others` = sign out
+    every other device (needs a live session)
   - `board_sync(p_tok, p_since)` → rows (path, data, rev) changed after revision p_since (0 = all)
   - `board_save(p_tok, p_items)` → items `[[path, record|null, base?], ...]`, max 50, all or nothing; null
     deletes. `base` = the revision the page's copy came from; if the item changed since: error
@@ -37,7 +39,8 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   hash + wrong-guess counter), `sessions` (SHA-256 of tokens), `docs` (path → compact JSON, rev, saved_at).
 - Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql`,
   `8-goals-and-probes.sql`, `9-goal-measures.sql`, `10-tune-sync.sql`, `11-save-conflicts.sql`,
-  `12-goal-blocks.sql` and `13-fun-check.sql` (run in that order) patched the live database; `health.sql` is a read-only health check.
+  `12-goal-blocks.sql`, `13-fun-check.sql` and `14-session-limit.sql` (run in that order) patched the live database; `health.sql` is a read-only health check;
+  `kill-switch.sql` (owner) signs every device out and optionally sets a new password.
 
 ## Data model (compact keys, defaults omitted; the client derives XP, levels, skill states)
 Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `g/<id>` goal, `q/<id>` probe, `t/<id>` technology,

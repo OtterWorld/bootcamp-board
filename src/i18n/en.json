@@ -12,6 +12,11 @@
   "app.noSecrets": "No secrets or work findings here, please.",
   "app.export": "Export JSON",
   "app.signOut": "Sign out",
+  "app.signOutOthers": "Sign out other devices",
+  "app.othersConfirm": "Sign out all other devices?",
+  "app.othersOut": "Other devices signed out: {n}.",
+  "app.othersNone": "No other device was signed in.",
+  "app.othersFailed": "Could not reach the board; the other devices are still signed in. Try again.",
 
   "tab.goals": "Short goals",
   "tab.board": "Board",
@@ -32,6 +37,7 @@
   "gate.tooMany": "Too many wrong passwords. Wait 10 minutes and try again.",
   "gate.unreachable": "Cannot reach the board right now. Try again in a moment.",
   "gate.ended": "Your session has ended. Enter the password again.",
+  "gate.full": "All places are taken: at most {n} devices can be signed in at once. Sign out on one of them, or press “Sign out other devices” there.",
 
   "config.secret": "Stop: the build holds a SECRET key. Use the publishable key, and rotate the secret key in Supabase. The board stays in demo mode.",
   "config.wrong": "The connection settings look wrong (the URL must look like https://xxxx.supabase.co, the key like sb_publishable_...). The board is in demo mode.",
