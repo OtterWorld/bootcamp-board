@@ -37,7 +37,13 @@ await db.query(`select board.set_password('correct horse battery staple')`);
   ok('fix 11 runs on an installed database, grants kept, reply is JSON', !e11 && r.ix && r.g && r.t === 'jsonb', e11 || JSON.stringify(r));
   const e10 = await run('10-tune-sync.sql');
   ok('older fix 10 refused after fix 11', /return type/.test(e10 || ''), e10);
-  ok('...and board_save still replies with JSON', (await one(`select pg_get_function_result('public.board_save(text, jsonb)'::regprocedure) t`)).t === 'jsonb'); }
+  ok('...and board_save still replies with JSON', (await one(`select pg_get_function_result('public.board_save(text, jsonb)'::regprocedure) t`)).t === 'jsonb');
+  // Fix 12 (goal builder picks) on top of it: runs, and its board.clean is the one in phase 2.
+  const e12 = await run('12-goal-blocks.sql');
+  const c12 = await one(`select board.clean('g/test', '{"t": "Host firewall", "o": 3, "s": 4, "bl": ["s-firewall", "fw-bots"]}')::text c`);
+  ok('fix 12 runs on an installed database and keeps the picks', !e12 && c12.c === '{"o": 3, "s": 4, "t": "Host firewall", "bl": ["s-firewall", "fw-bots"]}', e12 || c12.c);
+  const body = f => { const t = readFileSync(path.join(SQL_DIR, f), 'utf8'); const i = t.indexOf('function board.clean('); return t.slice(i, t.indexOf('end $$;', i)); };
+  ok('fix 12 restates board.clean exactly as phase 2 has it', body('12-goal-blocks.sql') === body('2-checks.sql')); }
 const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
 ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
 
@@ -128,6 +134,18 @@ ok('check-in stored: current value, health, date', (await put('g/d3', { t: 'x', 
   && JSON.stringify(await get('g/d3')) === '{"o":2,"t":"x","ck":"2026-12-15","hl":1,"mb":0,"mc":4,"ml":"levels","mt":10}', JSON.stringify(await get('g/d3')));
 ok('numbers without a measure label dropped', (await put('g/d4', { t: 'x', o: 2, mb: 1, mt: 2, mc: 1 })) === null && JSON.stringify(await get('g/d4')) === '{"o":2,"t":"x"}');
 ok('health dropped on a done goal', (await put('g/d4', { t: 'x', o: 2, s: 2, p: 'link', v: 1, hl: 2 })) === null && !('hl' in await get('g/d4')));
+// goal builder picks (fix 12, spec/short-goals/motivation.md): the skill, then up to three block ids
+ok('builder picks kept on a draft', (await put('g/b1', { t: 'Host firewall', o: 3, s: 4, bl: ['s-firewall', 'fw-bots'] })) === null
+  && JSON.stringify((await get('g/b1')).bl) === '["s-firewall","fw-bots"]', JSON.stringify(await get('g/b1')));
+ok('...and on an active and a done goal', (await put('g/b2', { t: 'x', o: 3, bl: ['s-ssh', 'ssh-bots', 'ssh-red', 'ssh-scan'] })) === null
+  && (await get('g/b2')).bl.length === 4 && (await put('g/b3', { t: 'x', o: 3, s: 2, p: 'link', v: 1, bl: ['s-ssh'] })) === null
+  && JSON.stringify((await get('g/b3')).bl) === '["s-ssh"]');
+ok('empty picks left out', (await put('g/b4', { t: 'x', o: 3, bl: [] })) === null && !('bl' in await get('g/b4')));
+ok('picks that are not a list refused', /bad value/.test(await put('g/b5', { t: 'x', o: 3, bl: 's-ssh' })));
+ok('5 picks refused', /up to 4/.test(await put('g/b5', { t: 'x', o: 3, bl: ['a', 'b', 'c', 'd', 'e'] })));
+ok('a pick with odd characters refused', /bad value/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 'Fw_Ports'] })));
+ok('a pick that is not text refused', /bad value/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 3] })));
+ok('a pick listed twice refused', /twice/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 'ssh-red', 'ssh-red'] })));
 ok('valid probe saved', (await put('q/q1', { t: 'Which pentest cert fits a developer?', o: 1, h: 3, k: ['o-method'] })) === null);
 ok('probe question over 150 refused', /too long/.test(await put('q/q2', { t: 'x'.repeat(151), o: 1 })));
 ok('probe time box over 40 hours refused', /bad value/.test(await put('q/q2', { t: 'x', o: 1, h: 41 })));

@@ -1,7 +1,8 @@
 // Short goals tab (spec/short-goals §6): Now, Drafts (the formulator), Record. One person at a time.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { note, remove, save, saveManyResult, saveTracked, versionOf, type SaveItem, type SaveResult } from '../data/store';
+import { useEffect, useMemo, useState } from 'react';
+import { note, remove, save } from '../data/store';
 import { pathText, t, tn } from '../i18n';
+import { blockSet, buildsWithBlocks } from '../library/blocks';
 import { PATHS } from '../library/paths';
 import { skillName } from '../library/skills';
 import { LIM, MAX, NAMES, PIDS, TIME_BOXES } from '../model/constants';
@@ -14,6 +15,8 @@ import type { Goal, PersonId } from '../model/types';
 import { DeleteButton, Field, Linked, SkillPicker, Warn, style } from '../ui/common';
 import { colorOf, useApp } from '../ui/ctx';
 import { measureFrom, verifyBlock } from '../ui/dialogs';
+import { useDraftSave } from './draftSave';
+import { GoalBuilder } from './GoalBuilder';
 
 const pct = (x: number | null) => (x === null ? '–' : Math.round(x * 100) + '%');
 const day = (s: string) => (s ? fmtDay(parseDay(s)) : '');
@@ -109,9 +112,9 @@ function GoalPanel({ g }: { g: Goal }) {
   );
 }
 
-// ---------- Drafts: the formulator ----------
-type SaveState = 'idle' | 'needTitle' | 'saving' | 'saved' | 'conflict' | 'gone';
-const stateOf = (r: SaveResult): SaveState => (r === 'ok' ? 'saved' : r === 'failed' ? 'idle' : r);
+// ---------- Drafts: the formulator, or the goal builder (spec/short-goals/motivation.md) ----------
+/** Drafts made with blocks open in the builder; so does a new empty draft of someone who builds with blocks. */
+const isBuilt = (g: Goal) => g.blocks.length > 0 || (buildsWithBlocks(g.owner) && !g.title);
 // The last draft request handled. Kept outside the component so a remount (tab switch) does not replay it.
 let handledRequest = 0;
 
@@ -121,17 +124,28 @@ function Formulator({ pid }: { pid: PersonId }) {
   const [current, setCurrent] = useState<Goal | null>(null);
   const [gen, setGen] = useState(0);   // bumped by "Load latest" so the form starts again from the stored draft
 
+  // A new draft. For someone who builds with blocks it opens the builder, with the skill already
+  // picked when it has blocks; a typed title (from a probe) or another skill opens the typed form.
+  const fresh = (init: Partial<Goal> = {}): Goal => {
+    const d: Goal = { ...newDraft(uid('g'), pid, b.meta.num, init.skills ?? []), ...init, owner: pid, status: 'draft' };
+    const k = d.skills[0];
+    if (buildsWithBlocks(pid) && !d.title && (!k || (d.skills.length === 1 && blockSet(pid, k)))) {
+      return k ? { ...d, blocks: [k], title: skillName(k) } : { ...d, blocks: [] };
+    }
+    return { ...d, due: d.due || addDays(today(), PATHS[pid].days) };
+  };
   // A request from elsewhere (skill drawer, probe, member card) opens a new draft.
   useEffect(() => {
     if (!draftRequest || draftRequest.at <= handledRequest || draftRequest.owner !== pid) return;
     handledRequest = draftRequest.at;
-    const d = newDraft(uid('g'), pid, b.meta.num, draftRequest.init.skills ?? []);
-    setCurrent({ ...d, due: addDays(today(), PATHS[pid].days), ...draftRequest.init, owner: pid, status: 'draft' });
+    setCurrent(fresh(draftRequest.init));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftRequest, pid, b.meta.num]);
   // Switching person closes a draft of someone else.
   useEffect(() => { setCurrent(c => (c && c.owner !== pid ? null : c)); }, [pid]);
 
-  const start = () => setCurrent({ ...newDraft(uid('g'), pid, b.meta.num), due: addDays(today(), PATHS[pid].days) });
+  const start = () => setCurrent(fresh());
+  const reload = (id: string) => { const g = b.goals.get(id); if (g) { setCurrent(g); setGen(n => n + 1); } };
   return (
     <div className="panel" id="formulator">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
@@ -141,9 +155,10 @@ function Formulator({ pid }: { pid: PersonId }) {
         </div>
         <button className="btn-sm pri" id="newDraft" onClick={start}>{t('sg.newDraft')}</button>
       </div>
-      {current && <DraftForm key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)}
-        onReload={() => { const g = b.goals.get(current.id); if (g) { setCurrent(g); setGen(n => n + 1); } }} />}
-      {!current && <p className="small" style={{ margin: 0 }}>{t('sg.formulateHint')}</p>}
+      {current && (isBuilt(current)
+        ? <GoalBuilder key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)} onReload={() => reload(current.id)} />
+        : <DraftForm key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)} onReload={() => reload(current.id)} />)}
+      {!current && <p className="small" style={{ margin: 0 }}>{t(buildsWithBlocks(pid) ? 'gb.intro' : 'sg.formulateHint')}</p>}
     </div>
   );
 }
@@ -159,18 +174,12 @@ function DraftForm({ initial, onDone, isSaved, onReload }: { initial: Goal; onDo
   const [mb, setMb] = useState(initial.measure ? String(initial.measure.baseline) : '');
   const [mt, setMt] = useState(initial.measure ? String(initial.measure.target) : '');
   const [steps, setSteps] = useState<string[]>(initial.steps.length ? initial.steps : ['']);
-  const [state, setState] = useState<SaveState>(isSaved ? 'saved' : initial.title ? 'saving' : 'needTitle');
   const [warn, setWarn] = useState('');
   const [busy, setBusy] = useState(false);
-  const first = useRef(!initial.title || isSaved);
-  // spec/sync: the version of the stored draft this form builds on, and whether autosave waits
-  // for "Keep mine" / "Load latest" after another device changed the draft.
-  const vRef = useRef(initial._v);
-  const paused = useRef(false);
 
   const m = measureFrom(ml, mb, mt, '');
   const draft: Goal = {
-    ...initial, _v: vRef.current, title: clean(title), doneWhen: clean(doneWhen, true), skills, due,
+    ...initial, title: clean(title), doneWhen: clean(doneWhen, true), skills, due,
     measure: m === 'bad' ? initial.measure : m, steps: steps.map(s => clean(s)).filter(Boolean).slice(0, MAX.steps),
   };
   const checks = formulationChecks(b, draft);
@@ -181,54 +190,15 @@ function DraftForm({ initial, onDone, isSaved, onReload }: { initial: Goal; onDo
 
   // Autosave (spec/short-goals §7): 1.2 s after the last change, once there is a title.
   const sig = JSON.stringify([draft.title, draft.doneWhen, draft.skills, draft.due, draft.measure, draft.steps]);
-  const pending = useRef<Goal | null>(null);
-  const store = async (g: Goal) => {
-    const { v, done } = saveTracked(['goals', g.id, g]);
-    vRef.current = v;
-    const r = await done;
-    if (r === 'conflict' || r === 'gone') paused.current = true;
-    setState(stateOf(r));
-  };
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (paused.current) return;
-    if (!draft.title) { pending.current = null; setState('needTitle'); return; }
-    setState('saving');
-    pending.current = draft;
-    const tm = setTimeout(() => {
-      const g = pending.current; pending.current = null;
-      if (g) void store(g);
-    }, 1200);
-    return () => clearTimeout(tm);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
-  // Leaving the form (another tab, another draft) saves what is still waiting.
-  useEffect(() => () => { const g = pending.current; if (g && !paused.current) void save(['goals', g.id, g]); }, []);
-  // "Keep mine": save the form on top of the version now stored.
-  const keepMine = () => {
-    paused.current = false;
-    vRef.current = versionOf('goals', initial.id);
-    setState('saving');
-    void store({ ...draft, _v: vRef.current });
-  };
+  const { state, keepMine, drop, start } = useDraftSave(initial, isSaved, draft, sig);
 
   const startGoal = async () => {
     if (!ready || busy) return;
     if (m === 'bad') { setWarn(t('measure.bad')); return; }
-    pending.current = null;
     setBusy(true);
-    const now = Date.now();
-    const goal: Goal = { ...draft, status: 'active', startDate: today(), steps: [], sprint: b.meta.num };
-    const list: SaveItem[] = [['goals', goal.id, goal]];
-    draft.steps.forEach((s, i) => {
-      const id = uid('c') + i;
-      list.push(['cards', id, { id, title: s, proof: '', notes: '', owner: pid, col: 'backlog', skill: skills[0] ?? '', size: 'S',
-        tech: '', goal: goal.id, sprint: b.meta.num, ord: now + i, verifiedBy: '', doneAt: '', archived: false }]);
-    });
-    const r = await saveManyResult(list);
+    const ok = await start(b);
     setBusy(false);
-    if (r === 'ok') onDone();
-    else if (r === 'conflict' || r === 'gone') { paused.current = true; setState(r); }
+    if (ok) onDone();
   };
 
   return (
@@ -291,7 +261,7 @@ function DraftForm({ initial, onDone, isSaved, onReload }: { initial: Goal; onDo
       <div className="btns">
         <span className="row">
           {isSaved || state === 'saved'
-            ? <DeleteButton id="discardDraft" label={t('sg.discard')} onDelete={() => { pending.current = null; void remove('goals', initial.id); onDone(); }} />
+            ? <DeleteButton id="discardDraft" label={t('sg.discard')} onDelete={() => { drop(); void remove('goals', initial.id); onDone(); }} />
             : <button type="button" onClick={onDone}>{t('common.close')}</button>}
         </span>
         <button className="pri" id="startGoal" disabled={!ready || busy}>

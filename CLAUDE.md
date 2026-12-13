@@ -10,7 +10,8 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
     formulation checks, pace, record), text helpers.
   - `src/data/store.ts`: replica and sync engine (`useSyncExternalStore`). No seeding: people
     formulate their own goals.
-  - `src/library/`: `skills.ts` (55 skills, our own text, links only) and `paths.ts` (per-person routes).
+  - `src/library/`: `skills.ts` (55 skills, our own text, links only), `paths.ts` (per-person routes) and
+    `blocks.ts` (goal builder blocks per person: leads to, proof, first step; only Baksas so far).
   - `src/ui/`: dialogs, skill drawer, shared controls. `src/views/`: ShortGoals (first tab), Board,
     Probes, MapView (lazy), Skills, Stack, Retro.
   - `src/i18n/`: `t(key, params)` / `tn(key, n)` (plurals via `Intl.PluralRules`), flat catalogs
@@ -35,8 +36,8 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
 - Tables and helpers live in private schema `board` (not exposed to the API): `secret` (bcrypt
   hash + wrong-guess counter), `sessions` (SHA-256 of tokens), `docs` (path → compact JSON, rev, saved_at).
 - Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql`,
-  `8-goals-and-probes.sql`, `9-goal-measures.sql`, `10-tune-sync.sql` and `11-save-conflicts.sql` (run in
-  that order) patched the live database; `health.sql` is a read-only health check.
+  `8-goals-and-probes.sql`, `9-goal-measures.sql`, `10-tune-sync.sql`, `11-save-conflicts.sql` and
+  `12-goal-blocks.sql` (run in that order) patched the live database; `health.sql` is a read-only health check.
 
 ## Data model (compact keys, defaults omitted; the client derives XP, levels, skill states)
 Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `g/<id>` goal, `q/<id>` probe, `t/<id>` technology,

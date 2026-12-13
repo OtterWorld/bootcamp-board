@@ -1,7 +1,7 @@
 // Compact storage format. The database keeps short keys and leaves out empty or default
 // values; sql/2-checks.sql (board.clean) checks the same fields. Paths:
 //   m sprint · p/1..3 member · c/<id> card · g/<id> goal · q/<id> probe · t/<id> technology · r/<id> retro note
-import { COLS, isPid, LENS, RETRO_KINDS, TRACKS } from './constants';
+import { COLS, isPid, LENS, MAX, RETRO_KINDS, TRACKS } from './constants';
 import type {
   BoardData, Card, Col, Goal, GoalStatus, Health, Kind, Meta, Person, PersonId, Probe, ProbeOutcome, RetroNote, Size, Tech,
 } from './types';
@@ -38,6 +38,11 @@ const opt = <T>(v: T): T | undefined => (v ? v : undefined);
 const optArr = (a: string[]): string[] | undefined => (a.length ? a : undefined);
 const skills = (v: unknown): string[] =>
   [...new Set((Array.isArray(v) ? v : []).map(skillId).filter(Boolean))].slice(0, 6);
+// Goal builder picks: the skill, then block ids like fw-ports; none twice (board.blocks).
+const blockIds = (v: unknown): string[] => {
+  const a = (Array.isArray(v) ? v : []).map(str);
+  return a.length <= MAX.blocks && a.every(x => /^[a-z0-9-]{1,40}$/.test(x)) && new Set(a).size === a.length ? a : [];
+};
 const ref = (v: unknown): string => { const s = str(v); return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : ''; };
 
 const COL_IX = Object.fromEntries(COLS.map(([k], i) => [k, i])) as Record<Col, number>;
@@ -70,7 +75,7 @@ export const encode = {
       ml: m ? m.label : undefined, mb: m ? m.baseline : undefined, mt: m ? m.target : undefined,
       mc: m && m.current !== null ? m.current : undefined,
       hl: live && g.health !== 'ok' ? HEALTH.indexOf(g.health) : undefined, ck: opt(g.checkIn),
-      f: opt(g.fromProbe), sp: opt(g.sprint), n: opt(g.notes),
+      f: opt(g.fromProbe), bl: optArr(g.blocks), sp: opt(g.sprint), n: opt(g.notes),
     };
   },
   probes: (q: Probe): Rec => ({
@@ -110,7 +115,7 @@ const decodeGoal = (id: string, d: Rec): Goal => ({
   measure: str(d.ml) ? { label: str(d.ml), baseline: int(d.mb, 0, MV, 0), target: int(d.mt, 0, MV, 1),
     current: typeof d.mc === 'number' ? int(d.mc, 0, MV, 0) : null } : null,
   health: HEALTH[int(d.hl, 0, 2, 0)] ?? 'ok', checkIn: str(d.ck),
-  fromProbe: ref(d.f), sprint: int(d.sp, 1, 9999, 1), notes: str(d.n),
+  fromProbe: ref(d.f), sprint: int(d.sp, 1, 9999, 1), notes: str(d.n), blocks: blockIds(d.bl),
 });
 const decodeProbe = (id: string, d: Rec): Probe => ({
   id, question: str(d.t), owner: pid(d.o), hours: int(d.h, 1, 40, 2), open: d.s !== 1, finding: str(d.f),

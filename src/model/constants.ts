@@ -23,7 +23,7 @@ export const LIM = {
   title: 100, proof: 300, notes: 500, retro: 200, role: 40, goal: 300, tname: 40, ltitle: 40, url: 300,
   cap: 100, tnotes: 300, pw: 200, q: 60, doneWhen: 200, question: 150, finding: 500, measure: 40, step: 100,
 } as const;
-export const MAX = { links: 5, caps: 8, techPerPerson: 20, docs: 3000, skillsPerItem: 6, probeHours: 40, steps: 5, measureValue: 1000000 } as const;
+export const MAX = { links: 5, caps: 8, techPerPerson: 20, docs: 3000, skillsPerItem: 6, probeHours: 40, steps: 5, measureValue: 1000000, blocks: 4 } as const;
 
 // Short goals (spec/short-goals): time box choices and limits, in days.
 export const TIME_BOXES = [3, 5, 7, 10, 14];

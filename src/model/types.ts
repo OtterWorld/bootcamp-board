@@ -30,6 +30,8 @@ export interface Goal extends Versioned {
   id: string; title: string; owner: Owner; doneWhen: string; skills: string[]; status: GoalStatus;
   proof: string; verifiedBy: Owner; doneAt: string; startDate: string; due: string; steps: string[];
   measure: Measure | null; health: Health; checkIn: string; fromProbe: string; sprint: number; notes: string;
+  /** goal builder picks: the skill id, then block ids (spec/short-goals/motivation.md); empty for typed goals */
+  blocks: string[];
 }
 
 /** A time-boxed question about something we don't know yet. */

@@ -1,8 +1,9 @@
 // Translation catalogs (spec/i18n): every key the code asks for exists in English, Russian has the
 // same keys (plural forms aside), and the Russian library covers every skill, area and route.
+// Also the goal builder blocks (spec/short-goals/motivation.md): complete, within the limits, translated.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const load = f => JSON.parse(readFileSync(join(root, 'src/i18n', f), 'utf8'));
@@ -39,6 +40,8 @@ const sets = {
   'pace.': ['ahead', 'on', 'behind'], 'techLevel.': ['1', '2', '3', '4'], 'sg.save.': ['idle', 'needTitle', 'saving', 'saved', 'conflict', 'gone'],
   'check.': ['named', 'provable', 'short', 'measurable', 'grounded', 'startable', 'focused'],
   'tab.': ['goals', 'board', 'probes', 'map', 'skills', 'learn', 'retro'],
+  'gb.level.': ['skill', 'lead', 'proof', 'size', 'step'], 'gb.q.': ['skill', 'lead', 'proof', 'size', 'step'],
+  'gb.hint.': ['skill', 'lead', 'proof', 'size', 'step'], 'gb.kind.': ['bots', 'audit'],
   'retro.': ['demo', 'keep', 'change', 'try', 'demo.hint', 'keep.hint', 'change.hint', 'try.hint'],
 };
 for (const [p, xs] of Object.entries(sets)) for (const x of xs) ok((p + x) in en, 'en has ' + p + x);
@@ -73,6 +76,60 @@ for (const id of skillIds) {
 ok(Object.keys(lib.skills).every(id => skillIds.includes(id)), 'ru library has no unknown skills');
 for (const a of ['basics', 'web', 'devsec', 'offense', 'defense', 'gov']) ok(Array.isArray(lib.areas[a]) && lib.areas[a].length === 2, 'ru area ' + a);
 for (const p of ['p1', 'p2', 'p3']) ok(!!lib.paths[p]?.headline && !!lib.paths[p]?.style, 'ru route ' + p);
+
+// 6. goal builder blocks: every route skill of a person with blocks has a set (1-2 leads, 1-2
+// proofs, 1-2 steps, two time boxes); ids unique and valid; audit leads name both frameworks;
+// a proof with slots has a label, two different numbers and {a} {b} in its title; filled texts fit
+// the goal limits (title 100, done-when 200 with the write-up, measure label 40, step 100) in
+// both languages; every block has its Russian texts with the same placeholders.
+const imp = p => import(pathToFileURL(join(root, p)).href);
+const { BLOCKS } = await imp('src/library/blocks.ts');
+const { PATHS } = await imp('src/library/paths.ts');
+const { TIME_BOXES } = { TIME_BOXES: [3, 5, 7, 10, 14] };
+ok(readFileSync(join(root, 'src/model/constants.ts'), 'utf8').includes('TIME_BOXES = [3, 5, 7, 10, 14]'), 'time boxes as expected by the block check');
+const seen = new Set();
+const fill = (x, a, b) => x.replace(/\{a\}/g, String(a)).replace(/\{b\}/g, String(b));
+const blocks = [];
+for (const [pid, sets] of Object.entries(BLOCKS)) {
+  for (const k of PATHS[pid].route) ok(!!sets[k], pid + ' has blocks for route skill ' + k);
+  for (const [k, set] of Object.entries(sets)) {
+    ok(PATHS[pid].route.includes(k) && skillIds.includes(k), pid + ' blocks only for route skills: ' + k);
+    for (const [part, n] of [['leads', 2], ['proofs', 2], ['steps', 2]]) ok(set[part].length >= 1 && set[part].length <= n, k + ' has 1-' + n + ' ' + part);
+    ok(set.days.length === 2 && set.days.every(d => TIME_BOXES.includes(d)) && set.days[0] !== set.days[1], k + ' offers two time boxes');
+    for (const x of [...set.leads, ...set.proofs, ...set.steps]) {
+      ok(/^[a-z0-9-]{1,40}$/.test(x.id) && !skillIds.includes(x.id) && !seen.has(x.id), 'block id ok and unique: ' + x.id);
+      seen.add(x.id); blocks.push([x, set]);
+    }
+    for (const l of set.leads) {
+      ok(l.kind === 'bots' ? !l.iso && !l.soc : l.kind === 'audit' && !!l.iso && !!l.soc, 'lead ' + l.id + ': audit leads name ISO and SOC 2');
+      ok(l.kind !== 'audit' || (l.line.includes(l.iso.split(',')[0]) && l.line.includes(l.soc.split(',')[0])), 'lead ' + l.id + ': its line names the controls');
+    }
+    for (const p of set.proofs) {
+      const slots = p.label !== undefined;
+      ok(slots ? p.base !== undefined && p.target !== undefined && p.base !== p.target && p.title.includes('{a}') && p.title.includes('{b}')
+        : p.base === undefined && p.target === undefined && !/\{[ab]\}/.test(p.title + p.text + p.line), 'proof ' + p.id + ': slots are consistent');
+    }
+  }
+}
+for (const [x] of blocks) {
+  const r = lib.blocks[x.id];
+  ok(!!r, 'ru library has block ' + x.id);
+  if (!r) continue;
+  for (const field of ['text', 'line', 'title', 'label']) {
+    if (x[field] === undefined) { ok(r[field] === undefined, 'ru block ' + x.id + ' has no extra ' + field); continue; }
+    ok(typeof r[field] === 'string' && r[field].length > 0 && !bad.test(r[field]), 'ru block ' + x.id + ' has ' + field);
+    ok(ph(x[field]) === ph(r[field] || ''), 'same placeholders in block ' + x.id + ' ' + field);
+  }
+  for (const [lang, v, wu] of [['en', x, en['gb.writeUp']], ['ru', { ...x, ...r }, ru['gb.writeUp']]]) {
+    const a = 999999, b = 1000000;
+    if (v.title !== undefined) {
+      ok(fill(v.title, a, b).length <= 100, lang + ' ' + x.id + ' title fits 100');
+      ok(fill(v.text, a, b).length + 1 + wu.length <= 200, lang + ' ' + x.id + ' done-when fits 200');
+      ok(v.label === undefined || v.label.length <= 40, lang + ' ' + x.id + ' measure label fits 40');
+    } else if (v.line === undefined) ok(v.text.length <= 100, lang + ' ' + x.id + ' step fits 100');
+  }
+}
+ok(Object.keys(lib.blocks).every(id => seen.has(id)), 'ru library has no unknown blocks');
 
 console.log(`i18n: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
