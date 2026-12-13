@@ -251,6 +251,64 @@ const TODAY = ymd(new Date());
     btn('builder', 'Close').click();
     await until(() => !$('builder'));
 
+    // Arch builds with blocks too, in a style of their own: one skill offered, "Now I can …",
+    // shown to a teammate; a done goal asks "Did you enjoy it?" (spec/short-goals/motivation.md §11)
+    document.querySelector('[data-sgp="p2"]').click();
+    await until(() => document.querySelector('[data-sgp="p2"]').getAttribute('aria-pressed') === 'true'); await sleep(100);
+    $('newDraft').click();
+    P('Arch gets the builder with only the next skill offered', await until(() => $('builder') && $('builder').textContent.includes('Arch'))
+      && JSON.stringify(qa('#builder [data-bskill]').map(x => x.dataset.bskill)) === '["b-map"]', qa('#builder [data-bskill]').map(x => x.dataset.bskill).join());
+    $('gbAllSkills').click();
+    await until(() => qa('#builder [data-bskill]').length === 13);
+    const ar = qa('#builder [data-bskill]').map(x => x.dataset.bskill);
+    P("Arch's whole route: 13 skills, the CTF right after the shell", ar.length === 13 && ar.indexOf('b-ctf') === ar.indexOf('b-shell') + 1, ar.join());
+    document.querySelector('[data-bskill="b-phishing"]').click();
+    P('leads to: two "explain it to a friend" blocks', await until(() => lv() === 'lead' && blk('ph-link') && blk('ph-urgent'))
+      && blk('ph-link').textContent.includes('Explain it to a friend') && !blk('ph-link').querySelector('.ctl'));
+    blk('ph-link').click();
+    await until(() => lv() === 'proof' && blk('ph-quiz'));
+    P('proofs come with a show to a teammate', blk('ph-quiz').textContent.includes('+ Shown to a teammate in 5 minutes.') && !!blk('ph-spam'));
+    blk('ph-quiz').click();
+    P('the quiz proof opens with 5 → 8', await until(() => $('gbA') && $('gbA').value === '5' && $('gbB').value === '8'));
+    $('gbNext').click();
+    P('Arch sizes: 3 or 5 days', await until(() => lv() === 'size') && JSON.stringify(qa('#builder [data-bsize]').map(x => x.dataset.bsize)) === '["3","5"]');
+    document.querySelector('[data-bsize="3"]').click();
+    P('the centre reads "Now I can …"', await until(() => $('gbLine').textContent === 'Now I can explain the three things to check before clicking a link: my phishing quiz score went from 5 to 8 out of 8. Done in 3 days.'), $('gbLine').textContent);
+    await savedB();
+    let ad = (await rows()).find(r => live(r) && r.path.startsWith('g/') && r.data.o === 2 && r.data.s === 4);
+    P('server: Arch\'s picks, a done-when with the show, due in 3 days', ad && JSON.stringify(ad.data.bl) === '["b-phishing","ph-link","ph-quiz"]' && ad.data.w.endsWith('Shown to a teammate in 5 minutes.')
+      && ad.data.mb === 5 && ad.data.mt === 8 && ad.data.u === plus(3), ad && JSON.stringify(ad.data));
+    const aid = ad ? ad.path.slice(2) : '';
+    $('gbStart').click();
+    P('Arch\'s goal starts', await until(() => goalByTitle('Phishing quiz: score 5 → 8 of 8') && !$('builder') && synced()));
+    goalByTitle('Phishing quiz').querySelector('[data-submit]').click();
+    await until(() => $('goalForm'));
+    setv($('gProof'), 'Shown to Momon on a call, quiz result on screen'); $('goalForm').requestSubmit();
+    await until(() => /proof pending/i.test(goalByTitle('Phishing quiz').textContent) && synced());
+    setv($('me'), 'p1');
+    await until(() => !goalByTitle('Phishing quiz').querySelector('[data-verify]').disabled);
+    goalByTitle('Phishing quiz').querySelector('[data-verify]').click();
+    P('verified by Momon, it moves to the record', await until(() => !goalByTitle('Phishing quiz') && document.querySelector(`[data-finished="${aid}"]`) && synced()));
+    const finA = () => document.querySelector(`[data-finished="${aid}"]`);
+    P('on Momon\'s device there is no question and no answer yet', !finA().querySelector('[data-funask]') && !finA().querySelector('[data-funtag]'));
+    setv($('me'), 'p2');
+    P('on Arch\'s device the record asks "Did you enjoy it?"', await until(() => finA().querySelector('[data-funask]')) && qa('[data-fun]', finA()).map(x => x.textContent).join('|') === 'Liked it|Not sure|Not for me',
+      qa('[data-fun]', finA()).map(x => x.textContent).join('|'));
+    finA().querySelector('[data-fun="liked"]').click();
+    P('the answer is saved on the done goal', await until(() => finA().querySelector('[data-fun="liked"][aria-pressed="true"]') && synced()) && (await rows()).find(r => r.path === 'g/' + aid)?.data.fn === 1);
+    setv($('me'), 'p1');
+    P('others see the answer', await until(() => finA().querySelector('[data-funtag]')?.textContent === 'Liked it'));
+    $('newDraft').click();
+    P('the builder reminds Arch what they liked', await until(() => $('gbLiked') && $('gbLiked').textContent === 'You liked: Spot a phishing message'), $('gbLiked') && $('gbLiked').textContent);
+    btn('builder', 'Close').click();
+    await until(() => !$('builder'));
+    setv($('me'), 'p2');
+    await until(() => finA().querySelector('[data-funask]'));
+    finA().querySelector('[data-fun="not"]').click();
+    P('pressing another answer changes it', await until(() => finA().querySelector('[data-fun="not"][aria-pressed="true"]') && synced()) && (await rows()).find(r => r.path === 'g/' + aid)?.data.fn === 3);
+    document.querySelector('[data-sgp="p3"]').click();
+    await until(() => document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true');
+
     // a probe ends in a decision; "make it a goal" opens a draft linked to the probe
     await api('board_save', { p_tok: tok2, p_items: [['q/pr1', { t: 'Is PNPT the right first cert?', o: 1, h: 2 }]] });
     await tab('probes');

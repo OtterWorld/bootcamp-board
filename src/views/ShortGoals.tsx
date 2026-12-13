@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { note, remove, save } from '../data/store';
 import { pathText, t, tn } from '../i18n';
-import { blockSet, buildsWithBlocks } from '../library/blocks';
+import { asksFun, blockSet, buildsWithBlocks } from '../library/blocks';
 import { PATHS } from '../library/paths';
 import { skillName } from '../library/skills';
 import { LIM, MAX, NAMES, PIDS, TIME_BOXES } from '../model/constants';
@@ -11,7 +11,7 @@ import {
 } from '../model/goals';
 import { recommended, skillStates } from '../model/progress';
 import { clean, fmtDay, parseDay, uid, ymd } from '../model/text';
-import type { Goal, PersonId } from '../model/types';
+import type { Fun, Goal, PersonId } from '../model/types';
 import { DeleteButton, Field, Linked, SkillPicker, Warn, style } from '../ui/common';
 import { colorOf, useApp } from '../ui/ctx';
 import { measureFrom, verifyBlock } from '../ui/dialogs';
@@ -297,11 +297,27 @@ function Record({ pid }: { pid: PersonId }) {
                 {g.status === 'done' && <> · {t('rec.doneOn', { date: day(g.doneAt) })}{g.verifiedBy ? ' · ' + t('rec.verifiedBy', { name: NAMES[g.verifiedBy] }) : ''}{g.due ? ' · ' + (onTime ? t('rec.inTime') : t('rec.late')) : ''}</>}
                 {g.measure && <> · {g.measure.label}: {g.measure.current ?? g.measure.baseline}/{g.measure.target}</>}
               </span>
+              {g.status === 'done' && asksFun(g.owner) && <FunCheck g={g} />}
               {g.status === 'dropped' && <button className="btn-sm" onClick={() => void save(['goals', g.id, { ...g, status: 'active', startDate: g.startDate || today() }])}>{t('rec.reopen')}</button>}
             </li>
           );
         })}
       </ul>}
     </div>
+  );
+}
+
+// "Did you enjoy it?" (spec/short-goals/motivation.md §11): the owner answers on their own device;
+// everyone else sees the answer. Pressing another answer changes it.
+const FUNS: Exclude<Fun, ''>[] = ['liked', 'unsure', 'not'];
+function FunCheck({ g }: { g: Goal }) {
+  const { me } = useApp();
+  if (me !== g.owner) return g.fun ? <span className={'pill fun ' + g.fun} data-funtag={g.id}>{t('fun.' + g.fun)}</span> : null;
+  return (
+    <span className="row fun-ask" role="group" aria-label={t('fun.q')} data-funask={g.id}>
+      <span className="small">{t('fun.q')}</span>
+      {FUNS.map(f => <button key={f} type="button" className="chip" data-fun={f} aria-pressed={g.fun === f}
+        onClick={() => { if (g.fun !== f) void save(['goals', g.id, { ...g, fun: f }]); }}>{t('fun.' + f)}</button>)}
+    </span>
   );
 }

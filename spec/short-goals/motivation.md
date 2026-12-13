@@ -1,7 +1,7 @@
 # Short goals: the goal builder (motivation in blocks)
 
-Status: v1 built (fix 12). Extends [README.md](README.md): same goal record, one new key.
-First person: Baksas (p3). Momon and Arch keep the typed formulator until their blocks are written.
+Status: v1 built for Baksas (fix 12) and Arch (fix 13, §11). Extends [README.md](README.md):
+same goal record, new keys `bl` and `fn`. Momon keeps the typed formulator until those blocks are written.
 
 ## 1. Purpose
 Nobody starts with a clear goal. The board should not wait for a person to type one; it should
@@ -25,6 +25,7 @@ show; audit blocks name the control in both frameworks.
 | Slot | A number in a proof block, changed with − / + (or typed). The only input that is not a tap. |
 | Interview line | One sentence composed from the picks, shown at the centre of the map. Derived, never stored. |
 | Block set | The blocks written for one person and skill: 1–2 per level (decided: fewer is better). |
+| Builder style | Per person: how many skills are offered, what the centre sentence says, what goes with every proof, and whether finished goals ask "Did you enjoy it?". Baksas and Arch differ (§11). |
 
 ## 3. Decisions (with Momon, 2026-12-13)
 | Question | Decision |
@@ -41,7 +42,7 @@ show; audit blocks name the control in both frameworks.
 | Blocks per level | 1–2 |
 | Skills offered | The next 3 on the route (not done, prerequisites met), plus "show whole route" |
 | Skills per goal | One |
-| Momon and Arch | Keep the typed formulator until their blocks exist |
+| Momon and Arch | Keep the typed formulator until their blocks exist (Arch: §11) |
 | Route | Windows and Wireshark move to the end of Baksas's route |
 
 ## 4. Data
@@ -149,7 +150,7 @@ pass by construction (skill, done-when, measure, time box).
 - Other ways in: *New draft*, the empty-board button and the member card open the builder; the
   skill drawer opens it with the skill already picked when that skill has blocks (otherwise the
   typed form); a probe closed as "make it a goal" opens the typed form, since it brings a title.
-- Momon and Arch see the typed formulator, unchanged.
+- Momon sees the typed formulator, unchanged (Arch: §11).
 - Every visible text is in `en.json` / `ru.json`; block texts in `ru.library.json`.
 
 **Skills route**: Baksas's route ends with Wireshark, then Windows.
@@ -158,8 +159,8 @@ pass by construction (skill, done-when, measure, time box).
 - One save per pick through the normal save queue: spread the decoded draft so `_v` travels
   (spec/sync), conflict banner and *Keep mine / Load latest* as for typed drafts.
 - `sql/12-goal-blocks.sql` replaces `board.clean`; phase 2 is updated so a fresh install
-  matches. Run it before deploying the page; older pages keep `bl` untouched (they spread the
-  record) and ignore it.
+  matches. Run it before deploying the page. A page opened before the deploy does not know
+  `bl` and drops it when it saves that goal: reload open pages after deploying.
 
 ## 9. Acceptance
 Database:
@@ -174,7 +175,7 @@ Library (unit, `tests/i18n.test.mjs`):
    has its Russian texts with the same placeholders.
 
 Browser:
-4. Baksas's short-goals tab shows the builder; Momon's and Arch's show the typed formulator.
+4. Baksas's short-goals tab shows the builder; Momon's shows the typed formulator (Arch: 14).
 5. Level ① offers at most 3 skills, in route order, none done, prerequisites met.
 6. Levels open in order; *Start goal* stays disabled until the core is picked.
 7. Each pick is on the server (`k`, `bl`, `t`, `w`, measure, due, step) without pressing Save;
@@ -186,9 +187,98 @@ Browser:
 11. After switching to Russian, the corridor, blocks and line are in Russian.
 
 ## 10. Later
-- Block sets for Momon (AppSec, pentest) and Arch (first steps), person by person.
+- Block sets for Momon (AppSec, pentest).
 - "Write it myself": free text inside the builder for any level.
 - More leads-to kinds: customer questionnaire answer, career step.
 - The outside view from the first draft: after proof, how the industry does this, its limits,
   how other industries solve it, and whether to pursue it; a payoff review about two months
   after a goal is done; goals that build on an earlier one.
+
+## 11. Arch (p2): built, fix 13
+Arch is a complete beginner who is **curious, not sure yet** which part of security to go for.
+The builder for Arch is about tiny wins and finding out what is fun, not about a job.
+
+### Decisions (with Momon, 2026-12-13)
+| Question | Decision |
+|---|---|
+| Where it pays off | Curious, not sure yet: exploration, low pressure |
+| Skills offered | Only the next one on the route (plus "Show the whole route") |
+| Leads to | One kind: **Explain it to a friend**: what Arch will be able to explain in plain words afterwards (1–2 per skill) |
+| Proof form | **Show a teammate**: a 5-minute show-and-tell to Momon or Baksas, who then verify the goal |
+| Size | 3 or 5 days for every skill; bigger skills (shell, CTF) are done over several goals, the slots carry the progress (Bandit levels 0 → 5, then 5 → 10) |
+| Centre sentence | "Now I can …" (plain words, no interview framing) |
+| Fun check | Yes, in this feature: a done goal asks "Did you enjoy it?" (*Liked it / Not sure / Not for me*) |
+| Who answers | Arch, in the Record, while the device says "I am Arch"; others see the answer |
+| What it does | Shown per goal in the Record; the builder's skill step reminds "You liked: …". The route order stays the same |
+| Route | The CTF moves right after the shell (it needs the shell): … lab → shell → CTF → crypto … |
+| Tone | Plain words, as in the worked example below |
+
+### Builder style
+| | Baksas (p3) | Arch (p2) |
+|---|---|---|
+| Skills offered | next 3 | next 1 |
+| Leads-to kinds | bots, audit | explain |
+| Centre sentence | "{lead}: {proof}. Written up in {n} days." | "Now I can {lead}: {proof}. Done in {n} days." |
+| With every proof | "Plus a half-page write-up." | "Shown to a teammate in 5 minutes." |
+| Fun check | no | yes |
+
+Lead lines for Arch are infinitive phrases ("explain the three things to check before clicking a
+link"), so "Now I can …" / "Теперь я могу …" reads right in both languages without gender.
+
+### Data
+One more goal key (server: `board.clean`, kind `g`; live database patched by
+`sql/13-fun-check.sql`):
+
+| Key | Field | Rules | Kept for |
+|---|---|---|---|
+| `fn` | did you enjoy it? | 1 liked it, 2 not sure, 3 not for me | done goals only (dropped otherwise, like the verifier) |
+
+The block library gets the lead kind `explain` and a style per person (`STYLE` in
+`src/library/blocks.ts`).
+
+### Reference block set (Arch, the first three skills)
+| Skill | Explain it to a friend | Show a teammate | First step |
+|---|---|---|---|
+| Map the field | what five security jobs do all day | security jobs I can explain {a} → {b} | Read one "day in the life" of a SOC analyst |
+| Lock down your own accounts | why a second factor stops most account takeovers · why a password manager beats a good memory | important accounts with MFA {a} → {b} (no codes shown) | Install a password manager and save one login in it |
+| Spot a phishing message | the three things to check before clicking a link · why "urgent!" emails are a red flag | phishing quiz score {a} → {b} of 8 · warning signs found in my own spam folder {a} → {b} | Take the phishing quiz once, cold |
+
+Example centre: "Now I can explain the three things to check before clicking a link: my phishing
+quiz score went from 5 to 8. Done in 3 days."
+
+Proofs never ask for secrets: no codes, passwords or real work findings on the board (the
+board rule); a show-and-tell can use a screen share with sensitive parts covered.
+
+### Screens
+- Arch's short-goals tab shows the builder (same layout as Baksas's) with one skill offered.
+  When Arch has answered the fun check before, the skill step shows "You liked: …" (skills
+  answered *Liked it*, newest first, at most three).
+- **Record**: each done goal of someone with the fun check shows the answer as a tag; without an
+  answer, and on Arch's own device, three buttons: *Liked it*, *Not sure*, *Not for me*. One
+  save each; the answer can be changed by pressing another button.
+
+### Persistence
+- `sql/13-fun-check.sql` replaces `board.clean` (adds `fn`); phase 2 is updated so a fresh
+  install matches. Run it before deploying the page, and reload open pages after deploying: a
+  page from before does not know `fn` and drops it when it saves that goal. Fix 12 now stops
+  with an error when fix 13 is already in, so running it again by mistake cannot drop `fn`.
+- The answer is one save of the done goal, spread from the decoded record (spec/sync).
+
+### Acceptance
+Database:
+12. `fn` 1–3 is kept on a done goal and dropped on any other status; 0, 4, text refused (on
+    any status). Fix 13 runs on an installed database and restates `board.clean` exactly as
+    phase 2 has it; fix 12 is refused after it.
+
+Library:
+13. Every route skill of Arch has a block set as in acceptance 3, with `explain` leads only
+    and the time boxes 3 and 5.
+
+Browser:
+14. Arch's tab shows the builder with exactly one skill offered (the next on the route).
+15. A built goal for Arch: the centre reads "Now I can …", the done-when ends with the
+    show-a-teammate note.
+16. A done goal of Arch's shows the three fun buttons on Arch's device, not on another
+    member's; pressing one stores `fn` and shows the tag; the builder then says "You liked: …".
+17. Arch's route: the CTF comes right after the shell.
+

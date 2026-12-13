@@ -12,14 +12,19 @@ which the database exchanges for a session.
     optional number to move, time box, first steps) and shows which checks pass. Drafts save
     themselves while you type. **Start** needs a name, a *done when* and a due date 3 to 14
     days ahead; it makes the goal active and turns the steps into backlog cards in one save.
-    Baksas gets the **goal builder** instead: no typing, a corridor of picks (skill → what it
-    leads to → a lab proof with before/after numbers → size → optional first step) and a small
-    mind map whose centre is one sentence to say in an interview. Each pick is saved.
-    Blocks are written per person (`src/library/blocks.ts`); Momon and Arch keep the formulator
-    until theirs exist. Plan: `spec/short-goals/motivation.md`.
+    Baksas and Arch get the **goal builder** instead: no typing, a corridor of picks (skill →
+    what it leads to → a proof with before/after numbers → size → optional first step) and a
+    small mind map with one sentence at its centre. Each pick is saved. Each person has a style:
+    Baksas gets the next three skills, lab proofs with a write-up and a line to say in an
+    interview; Arch gets the next skill only, something to explain to a friend, a 5-minute show
+    to a teammate and a "Now I can …" sentence. Blocks are written per person
+    (`src/library/blocks.ts`); Momon keeps the formulator until those exist. Plan:
+    `spec/short-goals/motivation.md`.
   - **Now**: running goals with their measure, time used, pace, steps and a **Check in**
     (current value and *on track / at risk / blocked*), suggested after 3 quiet days.
-  - **Record**: done, on time, median days, dropped, and the finished goals.
+  - **Record**: done, on time, median days, dropped, and the finished goals. Arch's finished
+    goals ask *Did you enjoy it?* on Arch's device; everyone sees the answer, and Arch's builder
+    recalls the skills Arch liked.
   Proof is required, and only a teammate can verify a goal (or a card) as done. The full plan
   is in `spec/short-goals/README.md`.
 - **Probes** are for what we don't know yet: a time-boxed question ("Is Wazuh light enough for
@@ -34,7 +39,7 @@ which the database exchanges for a session.
 - **Routes** (`src/library/paths.ts`) are a suggested order through the library for each person,
   with a default time box:
   - Momon: proactive AppSec in shipped code, then a pentest crash course.
-  - Arch: security basics only, one small win at a time.
+  - Arch: security basics only, one small win at a time (the first CTF right after the shell).
   - Baksas: short bursts that harden, watch and respond on real servers.
 - **The map** draws one person's skills as a graph with fog of war. A skill is *proven* when a
   goal or card with it is verified, *in progress* while one is open, *scouted* when a probe looks
@@ -84,9 +89,10 @@ is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
    | `10-tune-sync.sql` | only for databases set up before sync tuning (run after 9) | `rev_index` true, `auth_reads_first` true |
    | `11-save-conflicts.sql` | only for databases set up before conflict checks (run after 10, before deploying) | `returns_json` true, `web_can_save` true |
    | `12-goal-blocks.sql` | only for databases set up before the goal builder (run after 11, before deploying) | a cleaned draft with `"bl": ["s-firewall", "fw-bots"]` |
+   | `13-fun-check.sql` | only for databases set up before the fun check (run after 12, before deploying) | a done goal with `"fn": 1` |
 
-   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 12). Never run an
-   older fix after a newer one (after fix 11 the database refuses them). Any time
+   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 13). Never run an
+   older fix after a newer one (fix 10 is refused once 11 is in, fix 12 once 13 is in). Any time
    later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
    Supabase warns about "destructive operations", that is `create or replace` or the cleanup
    `delete` lines inside the functions; no saved data is touched.

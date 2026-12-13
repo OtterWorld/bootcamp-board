@@ -6,7 +6,7 @@ back here; when they disagree with a spec, one of them is a bug.
 
 | Folder | Model | Status |
 |---|---|---|
-| [short-goals/](short-goals/README.md) | Short goals: formulating, measuring, verifying | v1 built; [goal builder](short-goals/motivation.md) v1 built |
+| [short-goals/](short-goals/README.md) | Short goals: formulating, measuring, verifying | v1 built; [goal builder](short-goals/motivation.md) v1 built for Baksas and Arch |
 | [board/](board/README.md) | Kanban cards, sprints, retro | describes what exists |
 | [skills/](skills/README.md) | Skill library, routes, skill states | describes what exists |
 | [map/](map/README.md) | Expedition map (graph view) | describes what exists |

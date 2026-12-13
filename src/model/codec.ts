@@ -3,7 +3,7 @@
 //   m sprint · p/1..3 member · c/<id> card · g/<id> goal · q/<id> probe · t/<id> technology · r/<id> retro note
 import { COLS, isPid, LENS, MAX, RETRO_KINDS, TRACKS } from './constants';
 import type {
-  BoardData, Card, Col, Goal, GoalStatus, Health, Kind, Meta, Person, PersonId, Probe, ProbeOutcome, RetroNote, Size, Tech,
+  BoardData, Card, Col, Fun, Goal, GoalStatus, Health, Kind, Meta, Person, PersonId, Probe, ProbeOutcome, RetroNote, Size, Tech,
 } from './types';
 import { okUrl, ymd } from './text';
 
@@ -49,6 +49,7 @@ const COL_IX = Object.fromEntries(COLS.map(([k], i) => [k, i])) as Record<Col, n
 const GOAL_STATUS: GoalStatus[] = ['active', 'proof', 'done', 'dropped', 'draft'];
 const HEALTH: Health[] = ['ok', 'risk', 'blocked'];
 const OUTCOMES: ProbeOutcome[] = ['', 'goal', 'notforme', 'later'];
+const FUN: Fun[] = ['', 'liked', 'unsure', 'not'];
 const TRACK_SET = new Set(TRACKS.map(([k]) => k));
 
 export const cleanMeta = (m: Partial<Meta> | undefined): Meta => ({
@@ -76,6 +77,7 @@ export const encode = {
       mc: m && m.current !== null ? m.current : undefined,
       hl: live && g.health !== 'ok' ? HEALTH.indexOf(g.health) : undefined, ck: opt(g.checkIn),
       f: opt(g.fromProbe), bl: optArr(g.blocks), sp: opt(g.sprint), n: opt(g.notes),
+      fn: g.status === 'done' ? opt(FUN.indexOf(g.fun)) : undefined,
     };
   },
   probes: (q: Probe): Rec => ({
@@ -116,6 +118,7 @@ const decodeGoal = (id: string, d: Rec): Goal => ({
     current: typeof d.mc === 'number' ? int(d.mc, 0, MV, 0) : null } : null,
   health: HEALTH[int(d.hl, 0, 2, 0)] ?? 'ok', checkIn: str(d.ck),
   fromProbe: ref(d.f), sprint: int(d.sp, 1, 9999, 1), notes: str(d.n), blocks: blockIds(d.bl),
+  fun: FUN[int(d.fn, 0, 3, 0)] ?? '',
 });
 const decodeProbe = (id: string, d: Rec): Probe => ({
   id, question: str(d.t), owner: pid(d.o), hours: int(d.h, 1, 40, 2), open: d.s !== 1, finding: str(d.f),
