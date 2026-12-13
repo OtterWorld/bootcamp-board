@@ -1,6 +1,6 @@
 // Short goals tab (spec/short-goals §6): Now, Drafts (the formulator), Record. One person at a time.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { note, remove, save, saveMany, type SaveItem } from '../data/store';
+import { note, remove, save, saveManyResult, saveTracked, versionOf, type SaveItem, type SaveResult } from '../data/store';
 import { pathText, t, tn } from '../i18n';
 import { PATHS } from '../library/paths';
 import { skillName } from '../library/skills';
@@ -110,7 +110,8 @@ function GoalPanel({ g }: { g: Goal }) {
 }
 
 // ---------- Drafts: the formulator ----------
-type SaveState = 'idle' | 'needTitle' | 'saving' | 'saved';
+type SaveState = 'idle' | 'needTitle' | 'saving' | 'saved' | 'conflict' | 'gone';
+const stateOf = (r: SaveResult): SaveState => (r === 'ok' ? 'saved' : r === 'failed' ? 'idle' : r);
 // The last draft request handled. Kept outside the component so a remount (tab switch) does not replay it.
 let handledRequest = 0;
 
@@ -118,6 +119,7 @@ function Formulator({ pid }: { pid: PersonId }) {
   const { b, draftRequest } = useApp();
   const drafts = [...b.goals.values()].filter(g => g.owner === pid && g.status === 'draft');
   const [current, setCurrent] = useState<Goal | null>(null);
+  const [gen, setGen] = useState(0);   // bumped by "Load latest" so the form starts again from the stored draft
 
   // A request from elsewhere (skill drawer, probe, member card) opens a new draft.
   useEffect(() => {
@@ -139,13 +141,14 @@ function Formulator({ pid }: { pid: PersonId }) {
         </div>
         <button className="btn-sm pri" id="newDraft" onClick={start}>{t('sg.newDraft')}</button>
       </div>
-      {current && <DraftForm key={current.id} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)} />}
+      {current && <DraftForm key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)}
+        onReload={() => { const g = b.goals.get(current.id); if (g) { setCurrent(g); setGen(n => n + 1); } }} />}
       {!current && <p className="small" style={{ margin: 0 }}>{t('sg.formulateHint')}</p>}
     </div>
   );
 }
 
-function DraftForm({ initial, onDone, isSaved }: { initial: Goal; onDone: () => void; isSaved: boolean }) {
+function DraftForm({ initial, onDone, isSaved, onReload }: { initial: Goal; onDone: () => void; isSaved: boolean; onReload: () => void }) {
   const { b } = useApp();
   const pid = initial.owner as PersonId;
   const [title, setTitle] = useState(initial.title);
@@ -160,10 +163,14 @@ function DraftForm({ initial, onDone, isSaved }: { initial: Goal; onDone: () => 
   const [warn, setWarn] = useState('');
   const [busy, setBusy] = useState(false);
   const first = useRef(!initial.title || isSaved);
+  // spec/sync: the version of the stored draft this form builds on, and whether autosave waits
+  // for "Keep mine" / "Load latest" after another device changed the draft.
+  const vRef = useRef(initial._v);
+  const paused = useRef(false);
 
   const m = measureFrom(ml, mb, mt, '');
   const draft: Goal = {
-    ...initial, title: clean(title), doneWhen: clean(doneWhen, true), skills, due,
+    ...initial, _v: vRef.current, title: clean(title), doneWhen: clean(doneWhen, true), skills, due,
     measure: m === 'bad' ? initial.measure : m, steps: steps.map(s => clean(s)).filter(Boolean).slice(0, MAX.steps),
   };
   const checks = formulationChecks(b, draft);
@@ -175,21 +182,35 @@ function DraftForm({ initial, onDone, isSaved }: { initial: Goal; onDone: () => 
   // Autosave (spec/short-goals §7): 1.2 s after the last change, once there is a title.
   const sig = JSON.stringify([draft.title, draft.doneWhen, draft.skills, draft.due, draft.measure, draft.steps]);
   const pending = useRef<Goal | null>(null);
+  const store = async (g: Goal) => {
+    const { v, done } = saveTracked(['goals', g.id, g]);
+    vRef.current = v;
+    const r = await done;
+    if (r === 'conflict' || r === 'gone') paused.current = true;
+    setState(stateOf(r));
+  };
   useEffect(() => {
     if (first.current) { first.current = false; return; }
+    if (paused.current) return;
     if (!draft.title) { pending.current = null; setState('needTitle'); return; }
     setState('saving');
     pending.current = draft;
-    const tm = setTimeout(async () => {
+    const tm = setTimeout(() => {
       const g = pending.current; pending.current = null;
-      if (!g) return;
-      const ok = await save(['goals', g.id, g]); setState(ok ? 'saved' : 'idle');
+      if (g) void store(g);
     }, 1200);
     return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
   // Leaving the form (another tab, another draft) saves what is still waiting.
-  useEffect(() => () => { const g = pending.current; if (g) void save(['goals', g.id, g]); }, []);
+  useEffect(() => () => { const g = pending.current; if (g && !paused.current) void save(['goals', g.id, g]); }, []);
+  // "Keep mine": save the form on top of the version now stored.
+  const keepMine = () => {
+    paused.current = false;
+    vRef.current = versionOf('goals', initial.id);
+    setState('saving');
+    void store({ ...draft, _v: vRef.current });
+  };
 
   const startGoal = async () => {
     if (!ready || busy) return;
@@ -204,16 +225,21 @@ function DraftForm({ initial, onDone, isSaved }: { initial: Goal; onDone: () => 
       list.push(['cards', id, { id, title: s, proof: '', notes: '', owner: pid, col: 'backlog', skill: skills[0] ?? '', size: 'S',
         tech: '', goal: goal.id, sprint: b.meta.num, ord: now + i, verifiedBy: '', doneAt: '', archived: false }]);
     });
-    const ok = await saveMany(list);
+    const r = await saveManyResult(list);
     setBusy(false);
-    if (ok) onDone();
+    if (r === 'ok') onDone();
+    else if (r === 'conflict' || r === 'gone') { paused.current = true; setState(r); }
   };
 
   return (
     <form id="draftForm" className="draft" onSubmit={e => { e.preventDefault(); void startGoal(); }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <b>{t('sg.formulating', { name: NAMES[pid] })}</b>
-        <span className={'small save-' + state} id="draftState">{t('sg.save.' + state)}</span>
+        <span className="row">
+          <span className={'small save-' + state} id="draftState">{t('sg.save.' + state)}</span>
+          {(state === 'conflict' || state === 'gone') && <button type="button" className="btn-sm pri" id="keepMine" onClick={keepMine}>{t('sg.keepMine')}</button>}
+          {state === 'conflict' && <button type="button" className="btn-sm" id="loadLatest" onClick={onReload}>{t('sg.loadLatest')}</button>}
+        </span>
       </div>
       <ol className="steps-guide">
         <li>

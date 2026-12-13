@@ -11,8 +11,12 @@ export type GoalStatus = 'active' | 'proof' | 'done' | 'dropped' | 'draft';
 export type Health = 'ok' | 'risk' | 'blocked';
 export type ProbeOutcome = '' | 'goal' | 'notforme' | 'later';
 
+/** Records carry the version of this device's copy they were built from (spec/sync), so a save
+ *  from an older copy is checked against what changed since. Never stored. */
+export interface Versioned { _v?: number }
+
 /** A task on the kanban board. Usually one step toward a goal. */
-export interface Card {
+export interface Card extends Versioned {
   id: string; title: string; proof: string; notes: string; owner: Owner; col: Col;
   skill: string; size: Size; tech: string; goal: string; sprint: number; ord: number;
   verifiedBy: Owner; doneAt: string; archived: boolean;
@@ -22,14 +26,14 @@ export interface Card {
 export interface Measure { label: string; baseline: number; target: number; current: number | null }
 
 /** A short, tangible goal (3-14 days) with a clear "done when". See spec/short-goals. */
-export interface Goal {
+export interface Goal extends Versioned {
   id: string; title: string; owner: Owner; doneWhen: string; skills: string[]; status: GoalStatus;
   proof: string; verifiedBy: Owner; doneAt: string; startDate: string; due: string; steps: string[];
   measure: Measure | null; health: Health; checkIn: string; fromProbe: string; sprint: number; notes: string;
 }
 
 /** A time-boxed question about something we don't know yet. */
-export interface Probe {
+export interface Probe extends Versioned {
   id: string; question: string; owner: Owner; hours: number; open: boolean;
   finding: string; outcome: ProbeOutcome; skills: string[]; sprint: number; closedAt: string;
 }
@@ -38,11 +42,11 @@ export interface Link { u: string; t: string }
 export interface Capability { t: string; done: boolean }
 
 /** A technology someone is learning (the learning stack). */
-export interface Tech { id: string; name: string; owner: Owner; skill: string; links: Link[]; caps: Capability[]; notes: string }
+export interface Tech extends Versioned { id: string; name: string; owner: Owner; skill: string; links: Link[]; caps: Capability[]; notes: string }
 
-export interface RetroNote { id: string; kind: RetroKind; text: string; who: Owner; sprint: number; at: number }
-export interface Person { role: string; track: Track; goal: string }
-export interface Meta { num: number; len: number; start: string }
+export interface RetroNote extends Versioned { id: string; kind: RetroKind; text: string; who: Owner; sprint: number; at: number }
+export interface Person extends Versioned { role: string; track: Track; goal: string }
+export interface Meta extends Versioned { num: number; len: number; start: string }
 
 /** Everything on the board, decoded. */
 export interface BoardData {

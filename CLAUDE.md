@@ -29,11 +29,14 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   - `board_login(p_pw, p_remember)` → 48-hex session token or null
   - `board_logout(p_tok)`
   - `board_sync(p_tok, p_since)` → rows (path, data, rev) changed after revision p_since (0 = all)
-  - `board_save(p_tok, p_items)` → items `[[path, record|null], ...]`, max 50, all or nothing; null deletes
+  - `board_save(p_tok, p_items)` → items `[[path, record|null, base?], ...]`, max 50, all or nothing; null
+    deletes. `base` = the revision the page's copy came from; if the item changed since: error
+    `conflict: <path> <rev>[ deleted]`. Replies `{path: rev}`. Identical records are accepted as no-ops.
 - Tables and helpers live in private schema `board` (not exposed to the API): `secret` (bcrypt
   hash + wrong-guess counter), `sessions` (SHA-256 of tokens), `docs` (path → compact JSON, rev, saved_at).
 - Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql`,
-  `8-goals-and-probes.sql`, `9-goal-measures.sql` and `10-tune-sync.sql` (run in that order) patched the live database; `health.sql` is a read-only health check.
+  `8-goals-and-probes.sql`, `9-goal-measures.sql`, `10-tune-sync.sql` and `11-save-conflicts.sql` (run in
+  that order) patched the live database; `health.sql` is a read-only health check.
 
 ## Data model (compact keys, defaults omitted; the client derives XP, levels, skill states)
 Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `g/<id>` goal, `q/<id>` probe, `t/<id>` technology,
@@ -55,6 +58,8 @@ match `^[a-z0-9-]{1,40}$`; old node ids (net, linux, ...) are mapped in `LEGACY`
   security definer functions. Every update/delete needs a where clause, also on one-row tables.
 - Every function: `set search_path = ''` and fully qualified names (`board.x`, `extensions.crypt`).
 - Server validation is the real guard; client checks are for UX. Keep both in sync.
+- Saves must carry the version they were built from: spread the decoded item (`{ ...old, ... }`) or
+  pass `_v: old._v` when building a new object, or a stale edit overwrites silently (spec/sync).
 - Write invisible/control characters as escapes (`\u202a`), never literally; check files with a
   scan for U+200B–U+200F, U+202A–U+202E, U+2060–U+2069, U+FEFF after editing regexes.
 - The live database can't be rebuilt casually: change it with small `create or replace` fix

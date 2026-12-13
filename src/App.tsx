@@ -212,7 +212,7 @@ function exportBoard(b: BoardData) {
     technologies: [...b.techs.values()], retro: [...b.retro.values()],
   };
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, (k, v) => (k === '_v' ? undefined : v), 2)], { type: 'application/json' }));
   a.download = 'bootcamp-board-' + ymd(new Date()) + '.json';
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

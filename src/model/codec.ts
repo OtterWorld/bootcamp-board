@@ -132,19 +132,21 @@ export const emptyBoard = (): BoardData => ({
   meta: cleanMeta(undefined),
 });
 
-/** Builds the page model from the replica (path -> compact record). Unknown paths are ignored. */
-export function decodeAll(docs: Map<string, Rec>): BoardData {
+/** Builds the page model from the replica (path -> compact record). Unknown paths are ignored.
+ *  `ver` gives each record the local version it was decoded from (spec/sync). */
+export function decodeAll(docs: Map<string, Rec>, ver?: Map<string, number>): BoardData {
   const b = emptyBoard();
   for (const [path, d] of docs) {
     const slash = path.indexOf('/'), kind = slash < 0 ? path : path.slice(0, slash), id = path.slice(slash + 1);
     if (!d || typeof d !== 'object') continue;
-    if (kind === 'c') b.cards.set(id, decodeCard(id, d));
-    else if (kind === 'g') b.goals.set(id, decodeGoal(id, d));
-    else if (kind === 'q') b.probes.set(id, decodeProbe(id, d));
-    else if (kind === 't') b.techs.set(id, decodeTech(id, d));
-    else if (kind === 'r') b.retro.set(id, decodeRetro(id, d));
-    else if (kind === 'p') { const p = pid(id); if (p) b.people[p] = { role: str(d.r), track: TRACK_SET.has(d.tr as never) ? (d.tr as Person['track']) : 'undecided', goal: str(d.g) }; }
-    else if (path === 'm') b.meta = cleanMeta({ num: d.n as number, len: d.l as number, start: d.s as string });
+    const _v = ver?.get(path);
+    if (kind === 'c') b.cards.set(id, { ...decodeCard(id, d), _v });
+    else if (kind === 'g') b.goals.set(id, { ...decodeGoal(id, d), _v });
+    else if (kind === 'q') b.probes.set(id, { ...decodeProbe(id, d), _v });
+    else if (kind === 't') b.techs.set(id, { ...decodeTech(id, d), _v });
+    else if (kind === 'r') b.retro.set(id, { ...decodeRetro(id, d), _v });
+    else if (kind === 'p') { const p = pid(id); if (p) b.people[p] = { role: str(d.r), track: TRACK_SET.has(d.tr as never) ? (d.tr as Person['track']) : 'undecided', goal: str(d.g), _v }; }
+    else if (path === 'm') b.meta = { ...cleanMeta({ num: d.n as number, len: d.l as number, start: d.s as string }), _v };
   }
   return b;
 }

@@ -11,6 +11,7 @@ back here; when they disagree with a spec, one of them is a bug.
 | [skills/](skills/README.md) | Skill library, routes, skill states | describes what exists |
 | [map/](map/README.md) | Expedition map (graph view) | describes what exists |
 | [i18n/](i18n/README.md) | English and Russian UI | v1 |
+| [sync/](sync/README.md) | Saving and sync: no lost updates | v1 built (fix 11) |
 
 ## How a spec is written
 Each model folder has a `README.md` with the same sections, so they are easy to compare:
@@ -32,5 +33,7 @@ Each model folder has a `README.md` with the same sections, so they are easy to 
 - Every stored field has a limit on the page **and** the same check on the server.
 - Saves are all-or-nothing batches of at most 50 items; a failed save is undone on the page
   and explained in the banner.
+- A save says which version it changed; if another device changed the item meanwhile, the
+  save is refused and the person is told (spec/sync).
 - Derived numbers (XP, levels, skill states, goal measures) are calculated on each device.
 - The team is fixed: Momon (`p1`), Arch (`p2`), Baksas (`p3`).
