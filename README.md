@@ -33,8 +33,8 @@ which the database exchanges for a session.
   *make it a goal*, *later* or *not for me*. A probe that becomes a goal stays linked to it.
 - **Cards** on the kanban board are the small steps toward a goal (Backlog → In progress →
   Proof pending → Done), and a goal shows how many of its steps are done.
-- **The skill library** (`src/library/skills.ts`) has 55 concrete skills in six areas
-  (basics, web, secure delivery, offense, defense, risk). Each has a *done when* proof, why it
+- **The skill library** (`src/library/skills.ts`) has 63 concrete skills in seven areas
+  (basics, web, identity and access, secure delivery, offense, defense, risk). Each has a *done when* proof, why it
   matters, what it builds on, and links to open material (OWASP, PortSwigger Web Security
   Academy, OverTheWire, MITRE ATT&CK, CIS, NIST, tool docs). The text is ours; sources are linked.
 - **Routes** (`src/library/paths.ts`) are a suggested order through the library for each person,
@@ -45,7 +45,12 @@ which the database exchanges for a session.
 - **The map** draws one person's skills as a graph with fog of war. A skill is *proven* when a
   goal or card with it is verified, *in progress* while one is open, *scouted* when a probe looks
   at it, *next* when everything it builds on is proven, and in the fog otherwise. Probes and
-  goals sit beside the skills they explore and train.
+  goals sit beside the skills they explore and train. A skill always sits right of what it builds
+  on, so every line runs left to right.
+- **Topic trees** (Map > Topic tree, `src/library/topics.ts`): pick a destination and see every
+  skill it takes, from first steps up, with each member's progress as a dot. The first topic is
+  *Users and access in apps* (sign-in, passwords, MFA, roles, OAuth, OpenID Connect, SAML),
+  proven with a local Keycloak and PortSwigger labs. More topics come one at a time.
 
 Views: **Short goals**, **Board**, **Probes**, **Map**, **Skills** (route + library, with a
 drawer to turn any skill into a draft goal or a probe), **Learning stack** (tools you're

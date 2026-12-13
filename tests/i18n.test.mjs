@@ -36,7 +36,7 @@ for (const p of prefixes) ok(Object.keys(en).some(k => k.startsWith(p)), 'en has
 const sets = {
   'col.': ['backlog', 'doing', 'proof', 'done'], 'status.': ['draft', 'active', 'proof', 'done', 'dropped'],
   'health.': ['ok', 'risk', 'blocked'], 'track.': ['undecided', 'appsec', 'blue', 'red'], 'size.': ['S', 'M', 'L'],
-  'state.': ['owned', 'active', 'scouted', 'next', 'fog'], 'outcome.': ['goal', 'later', 'notforme'],
+  'state.': ['owned', 'active', 'scouted', 'next', 'fog'], 'map.st.': ['owned', 'active', 'scouted', 'next', 'fog', 'rec', 'ready'], 'outcome.': ['goal', 'later', 'notforme'],
   'pace.': ['ahead', 'on', 'behind'], 'techLevel.': ['1', '2', '3', '4'], 'sg.save.': ['idle', 'needTitle', 'saving', 'saved', 'conflict', 'gone'],
   'check.': ['named', 'provable', 'short', 'measurable', 'grounded', 'startable', 'focused'],
   'tab.': ['goals', 'board', 'probes', 'map', 'skills', 'learn', 'retro'],
@@ -75,7 +75,18 @@ for (const id of skillIds) {
   ok(!!s && !!s.name && !!s.doneWhen && !!s.why, 'ru library has ' + id);
 }
 ok(Object.keys(lib.skills).every(id => skillIds.includes(id)), 'ru library has no unknown skills');
-for (const a of ['basics', 'web', 'devsec', 'offense', 'defense', 'gov']) ok(Array.isArray(lib.areas[a]) && lib.areas[a].length === 2, 'ru area ' + a);
+const areaIds = [...readFileSync(join(root, 'src/library/skills.ts'), 'utf8').matchAll(/^  \['([a-z]+)', '/gm)].map(m => m[1]);
+ok(areaIds.length === 7, 'found the areas (' + areaIds.join(', ') + ')');
+for (const a of areaIds) ok(Array.isArray(lib.areas[a]) && lib.areas[a].length === 2, 'ru area ' + a);
+// topics (spec/map): each has its Russian name and blurb, and its end skills exist
+const topicsSrc = readFileSync(join(root, 'src/library/topics.ts'), 'utf8');
+const topics = [...topicsSrc.matchAll(/id: '([a-z0-9-]+)',[\s\S]*?ends: \[([^\]]*)\]/g)].map(m => ({ id: m[1], ends: [...m[2].matchAll(/'([a-z0-9-]+)'/g)].map(e => e[1]) }));
+ok(topics.length >= 1, 'found the topics');
+for (const tp of topics) {
+  ok(Array.isArray(lib.topics?.[tp.id]) && lib.topics[tp.id].length === 2 && lib.topics[tp.id].every(Boolean), 'ru topic ' + tp.id);
+  ok(tp.ends.length > 0 && tp.ends.every(id => skillIds.includes(id)), 'topic ' + tp.id + ' ends in known skills');
+}
+ok(Object.keys(lib.topics ?? {}).every(id => topics.some(tp => tp.id === id)), 'ru library has no unknown topics');
 for (const p of ['p1', 'p2', 'p3']) ok(!!lib.paths[p]?.headline && !!lib.paths[p]?.style, 'ru route ' + p);
 
 // 6. goal builder blocks: every route skill of a person with blocks has a set (1-2 leads, 1-2

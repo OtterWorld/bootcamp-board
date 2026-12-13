@@ -8,8 +8,8 @@ back here; when they disagree with a spec, one of them is a bug.
 |---|---|---|
 | [short-goals/](short-goals/README.md) | Short goals: formulating, measuring, verifying | v1 built; [goal builder](short-goals/motivation.md) v1 built for all three (Baksas, Arch, Momon) |
 | [board/](board/README.md) | Kanban cards, sprints, retro | describes what exists |
-| [skills/](skills/README.md) | Skill library, routes, skill states | describes what exists |
-| [map/](map/README.md) | Expedition map (graph view) | describes what exists |
+| [skills/](skills/README.md) | Skill library, routes, skill states | 63 skills; identity area added |
+| [map/](map/README.md) | Map: my route and topic trees | v2 built (rendering fixes, first topic) |
 | [i18n/](i18n/README.md) | English and Russian UI | v1 |
 | [sync/](sync/README.md) | Saving and sync: no lost updates | v1 built (fix 11) |
 | [sign-in/](sign-in/README.md) | Sign-in: at most 3 devices at a time | v1 built (fix 14) |

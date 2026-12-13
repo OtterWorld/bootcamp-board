@@ -44,7 +44,7 @@ type LibSkill = { name: string; doneWhen: string; why: string };
 type LibBlock = { text?: string; line?: string; title?: string; label?: string };
 const LIB = ruLib as unknown as {
   skills: Record<string, LibSkill>; areas: Record<string, [string, string]>; paths: Record<string, { headline: string; style: string }>;
-  blocks: Record<string, LibBlock>;
+  blocks: Record<string, LibBlock>; topics: Record<string, [string, string]>;
 };
 
 export function skillText(s: { id: string; name: string; doneWhen: string; why: string }): LibSkill {
@@ -53,6 +53,10 @@ export function skillText(s: { id: string; name: string; doneWhen: string; why: 
 }
 export function areaText(area: string, name: string, blurb: string): [string, string] {
   return (lang === 'ru' ? LIB.areas[area] : undefined) ?? [name, blurb];
+}
+/** A topic's name and blurb in the current language (spec/map). */
+export function topicText(id: string, name: string, blurb: string): [string, string] {
+  return (lang === 'ru' ? LIB.topics[id] : undefined) ?? [name, blurb];
 }
 export function pathText(pid: string, p: { headline: string; style: string }) {
   return (lang === 'ru' ? LIB.paths[pid] : undefined) ?? p;

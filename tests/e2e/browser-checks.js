@@ -24,6 +24,16 @@ const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
 const TODAY = ymd(new Date());
+// The map (spec/map): nodes and edges drawn, no two nodes overlapping, every "builds on" edge left to right.
+const mapCheck = () => {
+  const rect = id => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect();
+  const rs = qa('.react-flow__node').map(n => n.getBoundingClientRect()).filter(r => r.width);
+  let over = 0;
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i], b = rs[j]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over++; }
+  const back = qa('.react-flow__edge').map(e => e.dataset.id).filter(id => id.startsWith('n:'))
+    .filter(id => { const [a, b] = id.slice(2).split('>'), ra = rect('s:' + a), rb = rect('s:' + b); return !ra || !rb || ra.left >= rb.left; });
+  return { skills: qa('.mnode:not(.lane)').length, edges: qa('.react-flow__edge').length, over, back: back.length };
+};
 
 (async () => {
   let tok2 = '';
@@ -44,6 +54,25 @@ const TODAY = ymd(new Date());
     // empty board: no seeding, Short goals is the first tab, one button per person
     P('Short goals is the default tab', document.querySelector('[data-tab="goals"]').getAttribute('aria-selected') === 'true' && qa('[role=tab]')[0].dataset.tab === 'goals');
     P('empty board offers a goal per person, no starter board', await until(() => qa('#emptyBox [data-build]').length === 3) && !$('seedBtn'));
+
+    // the map on an empty board: edges, no overlaps, edges left to right, zoom icons visible
+    await tab('map');
+    P('empty map draws skills and edges', await until(() => qa('.mnode:not(.lane)').length > 20 && qa('.react-flow__edge').length > 10), JSON.stringify(mapCheck()));
+    let mc = mapCheck();
+    P('empty map: no overlapping nodes, every edge left to right', mc.over === 0 && mc.back === 0, JSON.stringify(mc));
+    const icon = document.querySelector('.react-flow__controls-button svg').getBoundingClientRect();
+    P('zoom buttons show their icons', icon.width >= 8 && icon.height >= 8, icon.width + 'x' + icon.height);
+    $('mapAll').click();
+    P('whole library: all 63 skills, no overlaps, edges left to right', await until(() => { mc = mapCheck(); return mc.skills === 63 && mc.edges > 40; }) && mc.over === 0 && mc.back === 0, JSON.stringify(mc));
+    $('mapAll').click();
+    $('mapTree').click();
+    P('topic tree: users and access in apps has 15 skills, no overlaps, edges left to right', await until(() => { mc = mapCheck(); return mc.skills === 15 && mc.edges >= 14 && $('mapTopic').value === 'users-apps'; }) && mc.over === 0 && mc.back === 0, JSON.stringify(mc));
+    P('...with nothing proven, the skills without needs are ready', JSON.stringify(qa('#mapReady button').map(b => b.textContent)) === '["Lock down your own accounts","Build a safe home lab","How the web talks: HTTP","Authentication vs authorization"]',
+      qa('#mapReady button').map(b => b.textContent).join('|'));
+    P('...and a dot for each member on every skill', qa('.mnode.tree').every(n => n.querySelectorAll('.dots i').length === 3));
+    $('mapRoute').click();
+    await until(() => !$('mapTopic'));
+    await tab('goals');
 
     // formulate a draft: Momon builds with blocks too, and "Type it myself" opens the typed form
     document.querySelector('[data-build="p1"]').click();
@@ -170,6 +199,20 @@ const TODAY = ymd(new Date());
     P('map draws the skill graph', await until(() => qa('.react-flow__node').length > 20), qa('.react-flow__node').length);
     P('map shows proven, suggested and goal nodes', !!document.querySelector('.mnode.owned') && !!document.querySelector('.mnode.rec') && !!document.querySelector('.mnode.goal'));
     P('map draws edges', await until(() => qa('.react-flow__edge').length > 10, 20000), qa('.react-flow__edge').length);
+    // topic tree with progress: Momon proves authentication vs authorization (seeded from another device)
+    await api('board_save', { p_tok: tok2, p_items: [['g/tz1', { t: 'AuthN vs AuthZ note', o: 1, s: 2, p: 'shown', v: 2, d: TODAY, k: ['i-authz'] }]] });
+    $('mapTree').click();
+    const tnode = id => document.querySelector(`.react-flow__node[data-id="s:${id}"] .mnode`);
+    P('topic tree: a skill Momon proved shows as proven, with the first dot (Momon) filled', await until(() => tnode('i-authz')?.classList.contains('owned'), 60000)
+      && tnode('i-authz').querySelector('.dots i').classList.contains('owned') && !tnode('i-authz').querySelectorAll('.dots i')[1].classList.contains('owned'));
+    P('...what builds only on it is ready, what also needs HTTP is not', tnode('i-rbac').classList.contains('next') && tnode('i-oauth').classList.contains('fog')
+      && $('mapReady').textContent.includes('Roles and permissions: RBAC and ABAC'));
+    tnode('i-oauth').click();
+    P('clicking a tree skill opens its drawer', await until(() => $('skillDrawer') && $('skillDrawer').textContent.includes('OAuth 2.0: delegated access')));
+    document.querySelector('#skillDrawer .close').click();
+    await api('board_save', { p_tok: tok2, p_items: [['g/tz1', null]] });
+    await until(() => tnode('i-authz') && !tnode('i-authz').classList.contains('owned'), 60000);
+    $('mapRoute').click();
 
     // skill drawer: "draft a goal" opens the formulator with the skill picked (a skill off Momon's
     // route has no blocks, so it opens the typed form)

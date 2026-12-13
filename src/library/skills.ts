@@ -4,7 +4,7 @@
 
 import { skillText } from '../i18n';
 
-export type Area = 'basics' | 'web' | 'devsec' | 'offense' | 'defense' | 'gov';
+export type Area = 'basics' | 'web' | 'identity' | 'devsec' | 'offense' | 'defense' | 'gov';
 
 export interface Skill {
   id: string;
@@ -24,6 +24,7 @@ export interface Skill {
 export const AREAS: [Area, string, string][] = [
   ['basics', 'Security basics', 'What everyone needs before picking a direction'],
   ['web', 'Web application security', 'How web apps break and how to prove it'],
+  ['identity', 'Identity and access', 'Who you are and what you may do: sign-in, roles, SSO'],
   ['devsec', 'Secure delivery', 'Security checks inside the build and the cloud'],
   ['offense', 'Offensive security', 'Pentest method, from scope to report'],
   ['defense', 'Defensive operations', 'Harden, watch and respond on real servers'],
@@ -265,6 +266,40 @@ export const SKILLS: Skill[] = [
     'A one-page risk register for your servers: top five risks, likelihood, impact, owner and next action.',
     'Decides what to fix first when you cannot fix everything.',
     [], [['NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework'], ['CIS Critical Security Controls', 'https://www.cisecurity.org/controls']]),
+  // ---------- identity and access (the first topic tree, spec/skills §3a; proven with a local
+  // Keycloak and PortSwigger labs, never on work systems) ----------
+  S('i-authz', 'Authentication vs authorization', 'identity', 1, 2,
+    'For one app you use, you can say how it knows who you are, how it decides what you may do, and give one way each check goes wrong.',
+    'Most access bugs come from mixing up these two questions.',
+    [], [['OWASP: authentication', 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html'], ['OWASP: authorization', 'https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html']]),
+  S('i-passwords', 'Storing passwords and password policy', 'identity', 1, 4,
+    'A small demo app stores passwords with Argon2id or bcrypt, refuses ones from a breached-password list, and follows the NIST length rules; you can say why it forces no regular changes.',
+    'A leaked database should not mean leaked passwords.',
+    ['b-crypto'], [['OWASP: password storage', 'https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html'], ['NIST SP 800-63B', 'https://pages.nist.gov/800-63-4/sp800-63b.html'], ['Have I Been Pwned: Pwned Passwords API', 'https://haveibeenpwned.com/API/v3']]),
+  S('i-mfa', 'MFA: TOTP and passkeys', 'identity', 2, 6,
+    'Your demo app signs in with a TOTP code and with a passkey, with recovery codes; you can name two ways MFA still gets bypassed.',
+    'A stolen password alone should not be enough.',
+    ['i-passwords', 'b-accounts'], [['OWASP: multi-factor authentication', 'https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html'], ['WebAuthn guide', 'https://webauthn.guide/'], ['passkeys.dev', 'https://passkeys.dev/']]),
+  S('i-rbac', 'Roles and permissions: RBAC and ABAC', 'identity', 2, 5,
+    'A permission table for a small app (roles by actions), enforced on the server in one place, with a test that a normal user is refused an admin action.',
+    'Access rules scattered through the code are where access bugs hide.',
+    ['i-authz'], [['OWASP: authorization', 'https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html'], ['NIST: role-based access control', 'https://csrc.nist.gov/projects/role-based-access-control']]),
+  S('i-oauth', 'OAuth 2.0: delegated access', 'identity', 2, 6,
+    'With Keycloak running on your machine, a demo client gets a token through the authorization code flow with PKCE and calls an API that checks the scope; you can draw the flow from memory.',
+    'Almost every "Sign in with ..." and API token is built on it.',
+    ['i-authz', 'b-http'], [['OAuth 2.0', 'https://oauth.net/2/'], ['PKCE', 'https://oauth.net/2/pkce/'], ['Keycloak in Docker', 'https://www.keycloak.org/getting-started/getting-started-docker'], ['RFC 9700: OAuth security best practice', 'https://www.rfc-editor.org/rfc/rfc9700']]),
+  S('i-oidc', 'OpenID Connect sign-in (SSO)', 'identity', 2, 6,
+    'Two demo apps share one Keycloak sign-in: sign in once, open the second without a password, and signing out ends both; you can explain every claim in the ID token.',
+    'Single sign-on is how companies give and take away access in one place.',
+    ['i-oauth', 'w-auth'], [['How OpenID Connect works', 'https://openid.net/developers/how-connect-works/'], ['Keycloak server administration', 'https://www.keycloak.org/docs/latest/server_admin/']]),
+  S('i-saml', 'SAML single sign-on', 'identity', 3, 6,
+    'A demo app signs in through Keycloak over SAML; you can point at the signature in a SAML response and say what an attacker could do if the app did not check it.',
+    'Older business apps still sign in with SAML, and its mistakes are costly.',
+    ['i-oidc'], [['OWASP: SAML security', 'https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html'], ['Keycloak server administration', 'https://www.keycloak.org/docs/latest/server_admin/']]),
+  S('i-oauth-attacks', 'Attacking OAuth sign-in', 'identity', 3, 8,
+    'The PortSwigger OAuth labs solved, apprentice first, each with a one-line fix: exact redirect URI, state, PKCE.',
+    'Small OAuth mistakes hand over whole accounts.',
+    ['i-oauth', 'w-proxy'], [['Web Security Academy: OAuth', 'https://portswigger.net/web-security/oauth'], ['Web Security Academy: OpenID Connect', 'https://portswigger.net/web-security/oauth/openid'], ['RFC 9700: OAuth security best practice', 'https://www.rfc-editor.org/rfc/rfc9700']]),
 ];
 
 export const SKILL = new Map(SKILLS.map(s => [s.id, s]));
