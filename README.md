@@ -12,14 +12,15 @@ which the database exchanges for a session.
     optional number to move, time box, first steps) and shows which checks pass. Drafts save
     themselves while you type. **Start** needs a name, a *done when* and a due date 3 to 14
     days ahead; it makes the goal active and turns the steps into backlog cards in one save.
-    Baksas and Arch get the **goal builder** instead: no typing, a corridor of picks (skill →
+    Everyone starts in the **goal builder** instead: no typing, a corridor of picks (skill →
     what it leads to → a proof with before/after numbers → size → optional first step) and a
     small mind map with one sentence at its centre. Each pick is saved. Each person has a style:
     Baksas gets the next three skills, lab proofs with a write-up and a line to say in an
     interview; Arch gets the next skill only, something to explain to a friend, a 5-minute show
-    to a teammate and a "Now I can …" sentence. Blocks are written per person
-    (`src/library/blocks.ts`); Momon keeps the formulator until those exist. Plan:
-    `spec/short-goals/motivation.md`.
+    to a teammate and a "Now I can …" sentence; Momon gets the next three skills, a merged pull
+    request for AppSec skills or a lab write-up for pentest skills, and an interview line.
+    **Type it myself** under the builder switches the draft to the typed formulator. Blocks are
+    written per person (`src/library/blocks.ts`). Plan: `spec/short-goals/motivation.md`.
   - **Now**: running goals with their measure, time used, pace, steps and a **Check in**
     (current value and *on track / at risk / blocked*), suggested after 3 quiet days.
   - **Record**: done, on time, median days, dropped, and the finished goals. Arch's finished

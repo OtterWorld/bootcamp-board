@@ -11,7 +11,7 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   - `src/data/store.ts`: replica and sync engine (`useSyncExternalStore`). No seeding: people
     formulate their own goals.
   - `src/library/`: `skills.ts` (55 skills, our own text, links only), `paths.ts` (per-person routes) and
-    `blocks.ts` (goal builder blocks per person: leads to, proof, first step; Baksas and Arch, each with a style in `STYLE`).
+    `blocks.ts` (goal builder blocks per person: leads to, proof, first step; all three people, each with a style in `STYLE`).
   - `src/ui/`: dialogs, skill drawer, shared controls. `src/views/`: ShortGoals (first tab), Board,
     Probes, MapView (lazy), Skills, Stack, Retro.
   - `src/i18n/`: `t(key, params)` / `tn(key, n)` (plurals via `Intl.PluralRules`), flat catalogs

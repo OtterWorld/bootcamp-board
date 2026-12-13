@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { remove } from '../data/store';
 import { blockText, skillText, t, tn } from '../i18n';
-import { blockSet, styleOf, type BlockSet, type Lead, type Proof, type Step, type Style } from '../library/blocks';
+import { blockSet, styleOf, withOf, type BlockSet, type Lead, type Proof, type Step, type Style } from '../library/blocks';
 import { PATHS } from '../library/paths';
 import { SKILL, skillName } from '../library/skills';
 import { BOX_MAX, BOX_MIN, MAX, NAMES } from '../model/constants';
@@ -34,30 +34,35 @@ const fill = (s: string, a: number, b: number) => s.replace(/\{a\}/g, String(a))
 const clampN = (n: number) => Math.max(0, Math.min(MAX.measureValue, Math.round(n) || 0));
 
 /** The goal's title, done-when and measure, written from the picked proof and its slot numbers.
- *  The done-when ends with what comes with every proof for this person (write-up or show). */
+ *  The done-when ends with what comes with the proof (write-up, show or pull request). */
 function withProof(g: Goal, p: Picks, a: number, b: number): Goal {
   const next = { ...g, blocks: blocksOf(p), skills: p.skill ? [p.skill] : [], steps: p.step ? [blockText(p.step).text] : [] };
   if (!p.proof) return { ...next, title: p.skill ? skillName(p.skill) : '', doneWhen: '', measure: null };
   const pt = blockText(p.proof);
   return {
-    ...next, title: fill(pt.title, a, b), doneWhen: fill(pt.text, a, b) + ' ' + t('gb.with.' + styleOf(g.owner).with),
+    ...next, title: fill(pt.title, a, b), doneWhen: fill(pt.text, a, b) + ' ' + t('gb.with.' + withOf(g.owner, p.proof)),
     measure: pt.label && a !== b ? { label: pt.label, baseline: a, target: b, current: null } : null,
   };
 }
 
-/** The sentence at the centre of the map, as far as the picks go: an interview line, or "Now I can …". */
-function lineOf(st: Style, p: Picks, a: number, b: number, days: number | null): string {
+/** The sentence at the centre of the map, as far as the picks go: an interview line, or "Now I can …".
+ *  The time at the end follows what comes with the proof ("Shipped in …" after a pull request). */
+function lineOf(st: Style, pid: string, p: Picks, a: number, b: number, days: number | null): string {
   if (!p.skill) return t('gb.line.empty');
   if (!p.lead) return skillName(p.skill) + ' …';
   const lead = blockText(p.lead).line;
   if (!p.proof) return lead + ' …';
   const s = t('gb.line.' + st.line, { lead, proof: fill(blockText(p.proof).line, a, b) });
-  return days !== null ? s + ' ' + tn('gb.days.' + st.line, days) : s;
+  return days !== null ? s + ' ' + tn('gb.days.' + withOf(pid, p.proof), days) : s;
 }
 
 const controls = (l: Lead) => (l.iso ? `ISO 27001 ${l.iso} · SOC 2 ${l.soc}` : '');
 
-export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: Goal; onDone: () => void; isSaved: boolean; onReload: () => void }) {
+export function GoalBuilder({ initial, onDone, isSaved, onReload, onTyped }: {
+  initial: Goal; onDone: () => void; isSaved: boolean; onReload: () => void;
+  /** "Type it myself": the draft so far, with its version, goes to the typed formulator */
+  onTyped: (g: Goal, unsaved: boolean) => void;
+}) {
   const { b } = useApp();
   const pid = initial.owner as PersonId;
   const st = styleOf(pid);
@@ -77,7 +82,7 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
   const slotsBad = !!p.proof?.label && a === bb;
 
   const sig = JSON.stringify([g.blocks, g.title, g.doneWhen, g.measure, g.due, g.steps]);
-  const { state, keepMine, drop, start } = useDraftSave(initial, isSaved, g, sig, 600);
+  const { state, keepMine, drop, start, handOver } = useDraftSave(initial, isSaved, g, sig, 600);
   const ready = CORE.every(l => done[l]) && !slotsBad && canStart(formulationChecks(b, g));
 
   // Skills offered: the next ones on the route that have blocks (three for Baksas, one for Arch),
@@ -186,7 +191,7 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
                       <div key={x.id} className="gb-proof">
                         <button type="button" className="blk" data-block={x.id} aria-pressed={on} onClick={() => pickProof(x)}>
                           <span>{fill(xt.text, on ? a : x.base ?? 0, on ? bb : x.target ?? 0)}</span>
-                          <span className="small">+ {t('gb.with.' + st.with)}</span>
+                          <span className="small">{t('gb.with.' + withOf(pid, x))}</span>
                         </button>
                         {on && xt.label && <div className="slots" role="group" aria-label={xt.label}>
                           <Slot id="gbA" label={t('gb.before')} value={a} onChange={v => setSlot(0, v)} />
@@ -213,13 +218,14 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
             );
           })}
         </ol>
-        <MindMap p={p} line={lineOf(st, p, a, bb, sizeOk ? box : null)} proofTitle={summary('proof')} size={summary('size')} />
+        <MindMap p={p} line={lineOf(st, pid, p, a, bb, sizeOk ? box : null)} proofTitle={summary('proof')} size={summary('size')} />
       </div>
       <div className="btns">
         <span className="row">
           {isSaved || state === 'saved'
             ? <DeleteButton id="discardDraft" label={t('sg.discard')} onDelete={() => { drop(); void remove('goals', initial.id); onDone(); }} />
             : <button type="button" onClick={onDone}>{t('common.close')}</button>}
+          <button type="button" className="linkish" id="gbTyped" onClick={() => { const h = handOver(); onTyped(h.goal, h.unsaved); }}>{t('gb.typed')}</button>
         </span>
         <button type="button" className="pri" id="gbStart" disabled={!ready || busy} onClick={() => void startGoal()}>
           {busy ? t('sync.saving') : p.step ? tn('sg.startWithSteps', 1) : t('sg.start')}</button>
