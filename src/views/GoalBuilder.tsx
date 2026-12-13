@@ -1,10 +1,11 @@
 // Goal builder (spec/short-goals/motivation.md): a corridor of levels on the left, one open at a
 // time, and the goal growing as a small mind map on the right. Everything is picked; the only
-// thing typed is a number in a proof slot.
+// thing typed is a number in a proof slot. Each person has a style (STYLE in library/blocks.ts):
+// how many skills are offered, the centre sentence, and what comes with every proof.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { remove } from '../data/store';
 import { blockText, skillText, t, tn } from '../i18n';
-import { blockSet, type BlockSet, type Lead, type Proof, type Step } from '../library/blocks';
+import { blockSet, styleOf, type BlockSet, type Lead, type Proof, type Step, type Style } from '../library/blocks';
 import { PATHS } from '../library/paths';
 import { SKILL, skillName } from '../library/skills';
 import { BOX_MAX, BOX_MIN, MAX, NAMES } from '../model/constants';
@@ -32,25 +33,26 @@ const blocksOf = (p: Picks): string[] => [p.skill, p.lead?.id, p.proof?.id, p.st
 const fill = (s: string, a: number, b: number) => s.replace(/\{a\}/g, String(a)).replace(/\{b\}/g, String(b));
 const clampN = (n: number) => Math.max(0, Math.min(MAX.measureValue, Math.round(n) || 0));
 
-/** The goal's title, done-when and measure, written from the picked proof and its slot numbers. */
+/** The goal's title, done-when and measure, written from the picked proof and its slot numbers.
+ *  The done-when ends with what comes with every proof for this person (write-up or show). */
 function withProof(g: Goal, p: Picks, a: number, b: number): Goal {
   const next = { ...g, blocks: blocksOf(p), skills: p.skill ? [p.skill] : [], steps: p.step ? [blockText(p.step).text] : [] };
   if (!p.proof) return { ...next, title: p.skill ? skillName(p.skill) : '', doneWhen: '', measure: null };
   const pt = blockText(p.proof);
   return {
-    ...next, title: fill(pt.title, a, b), doneWhen: fill(pt.text, a, b) + ' ' + t('gb.writeUp'),
+    ...next, title: fill(pt.title, a, b), doneWhen: fill(pt.text, a, b) + ' ' + t('gb.with.' + styleOf(g.owner).with),
     measure: pt.label && a !== b ? { label: pt.label, baseline: a, target: b, current: null } : null,
   };
 }
 
-/** The sentence at the centre of the map, as far as the picks go. */
-function lineOf(p: Picks, a: number, b: number, days: number | null): string {
+/** The sentence at the centre of the map, as far as the picks go: an interview line, or "Now I can …". */
+function lineOf(st: Style, p: Picks, a: number, b: number, days: number | null): string {
   if (!p.skill) return t('gb.line.empty');
   if (!p.lead) return skillName(p.skill) + ' …';
   const lead = blockText(p.lead).line;
   if (!p.proof) return lead + ' …';
-  const s = t('gb.line', { lead, proof: fill(blockText(p.proof).line, a, b) });
-  return days !== null ? s + ' ' + tn('gb.line.days', days) : s;
+  const s = t('gb.line.' + st.line, { lead, proof: fill(blockText(p.proof).line, a, b) });
+  return days !== null ? s + ' ' + tn('gb.days.' + st.line, days) : s;
 }
 
 const controls = (l: Lead) => (l.iso ? `ISO 27001 ${l.iso} · SOC 2 ${l.soc}` : '');
@@ -58,6 +60,7 @@ const controls = (l: Lead) => (l.iso ? `ISO 27001 ${l.iso} · SOC 2 ${l.soc}` : 
 export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: Goal; onDone: () => void; isSaved: boolean; onReload: () => void }) {
   const { b } = useApp();
   const pid = initial.owner as PersonId;
+  const st = styleOf(pid);
   const [g, setG] = useState<Goal>(initial);
   const [open, setOpen] = useState<Level | null>(null);   // a level reopened by hand; null = the next one to decide
   const [allSkills, setAllSkills] = useState(false);
@@ -77,12 +80,17 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
   const { state, keepMine, drop, start } = useDraftSave(initial, isSaved, g, sig, 600);
   const ready = CORE.every(l => done[l]) && !slotsBad && canStart(formulationChecks(b, g));
 
-  // Skills offered: the next three on the route that have blocks, or the whole route on request.
+  // Skills offered: the next ones on the route that have blocks (three for Baksas, one for Arch),
+  // or the whole route on request.
   const states = useMemo(() => skillStates(b, pid), [b, pid]);
   const route = PATHS[pid].route.filter(k => blockSet(pid, k));
-  const suggested = recommended(states, pid, route.length).filter(k => blockSet(pid, k)).slice(0, 3);
+  const suggested = recommended(states, pid, route.length).filter(k => blockSet(pid, k)).slice(0, st.offer);
   const showAll = allSkills || !suggested.length;
   const skillList = showAll ? route : [...new Set([...suggested, ...(p.skill ? [p.skill] : [])])];
+  // The fun check feeds back here: skills of finished goals answered "Liked it", newest first.
+  const liked = st.fun ? [...new Set([...b.goals.values()]
+    .filter(x => x.owner === pid && x.status === 'done' && x.fun === 'liked' && x.skills.length)
+    .sort((x, y) => y.doneAt.localeCompare(x.doneAt)).map(x => x.skills[0]!))].slice(0, 3) : [];
 
   const pick = (np: Picks, s: [number, number] = slots) => { setG(withProof(g, np, s[0], s[1])); setOpen(null); };
   const pickSkill = (k: string) => {
@@ -148,7 +156,8 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
             return (
               <li key={l} className="gb-open" data-level={l}>
                 <h4>{n}. {t('gb.q.' + l)}</h4>
-                <p className="small">{t('gb.hint.' + l)}</p>
+                <p className="small">{t('gb.hint.' + pid + '.' + l)}</p>
+                {l === 'skill' && liked.length > 0 && <p className="small gb-liked" id="gbLiked">{t('gb.youLiked', { skills: liked.map(skillName).join(', ') })}</p>}
                 <div className="gb-blocks">
                   {l === 'skill' && <>
                     {skillList.map(k => {
@@ -177,7 +186,7 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
                       <div key={x.id} className="gb-proof">
                         <button type="button" className="blk" data-block={x.id} aria-pressed={on} onClick={() => pickProof(x)}>
                           <span>{fill(xt.text, on ? a : x.base ?? 0, on ? bb : x.target ?? 0)}</span>
-                          <span className="small">+ {t('gb.writeUp')}</span>
+                          <span className="small">+ {t('gb.with.' + st.with)}</span>
                         </button>
                         {on && xt.label && <div className="slots" role="group" aria-label={xt.label}>
                           <Slot id="gbA" label={t('gb.before')} value={a} onChange={v => setSlot(0, v)} />
@@ -204,7 +213,7 @@ export function GoalBuilder({ initial, onDone, isSaved, onReload }: { initial: G
             );
           })}
         </ol>
-        <MindMap p={p} line={lineOf(p, a, bb, sizeOk ? box : null)} proofTitle={summary('proof')} size={summary('size')} />
+        <MindMap p={p} line={lineOf(st, p, a, bb, sizeOk ? box : null)} proofTitle={summary('proof')} size={summary('size')} />
       </div>
       <div className="btns">
         <span className="row">

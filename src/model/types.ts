@@ -10,6 +10,8 @@ export type RetroKind = 'demo' | 'keep' | 'change' | 'try';
 export type GoalStatus = 'active' | 'proof' | 'done' | 'dropped' | 'draft';
 export type Health = 'ok' | 'risk' | 'blocked';
 export type ProbeOutcome = '' | 'goal' | 'notforme' | 'later';
+/** "Did you enjoy it?" on a done goal (spec/short-goals/motivation.md §11); '' = not answered. */
+export type Fun = '' | 'liked' | 'unsure' | 'not';
 
 /** Records carry the version of this device's copy they were built from (spec/sync), so a save
  *  from an older copy is checked against what changed since. Never stored. */
@@ -32,6 +34,8 @@ export interface Goal extends Versioned {
   measure: Measure | null; health: Health; checkIn: string; fromProbe: string; sprint: number; notes: string;
   /** goal builder picks: the skill id, then block ids (spec/short-goals/motivation.md); empty for typed goals */
   blocks: string[];
+  /** the owner's answer to "Did you enjoy it?", kept on done goals only */
+  fun: Fun;
 }
 
 /** A time-boxed question about something we don't know yet. */

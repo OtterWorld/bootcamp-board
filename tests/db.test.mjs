@@ -38,12 +38,20 @@ await db.query(`select board.set_password('correct horse battery staple')`);
   const e10 = await run('10-tune-sync.sql');
   ok('older fix 10 refused after fix 11', /return type/.test(e10 || ''), e10);
   ok('...and board_save still replies with JSON', (await one(`select pg_get_function_result('public.board_save(text, jsonb)'::regprocedure) t`)).t === 'jsonb');
-  // Fix 12 (goal builder picks) on top of it: runs, and its board.clean is the one in phase 2.
+  // Fix 12 (goal builder picks) is older than this install, which already has fix 13: refused.
   const e12 = await run('12-goal-blocks.sql');
   const c12 = await one(`select board.clean('g/test', '{"t": "Host firewall", "o": 3, "s": 4, "bl": ["s-firewall", "fw-bots"]}')::text c`);
-  ok('fix 12 runs on an installed database and keeps the picks', !e12 && c12.c === '{"o": 3, "s": 4, "t": "Host firewall", "bl": ["s-firewall", "fw-bots"]}', e12 || c12.c);
+  ok('fix 12 refused on an install that has fix 13, picks still kept', /fix 13 is already in/.test(e12 || '') && c12.c === '{"o": 3, "s": 4, "t": "Host firewall", "bl": ["s-firewall", "fw-bots"]}', e12 || c12.c);
+  // Fix 13 (fun check) on top: runs, keeps fn on a done goal, and fix 12 can no longer undo it.
+  const e13 = await run('13-fun-check.sql');
+  const c13 = await one(`select board.clean('g/test', '{"t": "Phishing quiz", "o": 2, "s": 2, "p": "shown", "v": 1, "d": "2026-12-20", "fn": 1}')::text c`);
+  ok('fix 13 runs on an installed database and keeps the answer', !e13 && c13.c === '{"d": "2026-12-20", "o": 2, "p": "shown", "s": 2, "t": "Phishing quiz", "v": 1, "fn": 1}', e13 || c13.c);
+  const e12b = await run('12-goal-blocks.sql');
+  ok('older fix 12 refused after fix 13', /fix 13 is already in/.test(e12b || ''), e12b);
+  const c13b = await one(`select board.clean('g/test', '{"t": "x", "o": 2, "s": 2, "p": "shown", "v": 1, "fn": 3}')::text c`);
+  ok('...and the answer is still kept', /"fn": 3/.test(c13b.c), c13b.c);
   const body = f => { const t = readFileSync(path.join(SQL_DIR, f), 'utf8'); const i = t.indexOf('function board.clean('); return t.slice(i, t.indexOf('end $$;', i)); };
-  ok('fix 12 restates board.clean exactly as phase 2 has it', body('12-goal-blocks.sql') === body('2-checks.sql')); }
+  ok('fix 13 restates board.clean exactly as phase 2 has it', body('13-fun-check.sql') === body('2-checks.sql')); }
 const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
 ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
 
@@ -146,6 +154,17 @@ ok('5 picks refused', /up to 4/.test(await put('g/b5', { t: 'x', o: 3, bl: ['a',
 ok('a pick with odd characters refused', /bad value/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 'Fw_Ports'] })));
 ok('a pick that is not text refused', /bad value/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 3] })));
 ok('a pick listed twice refused', /twice/.test(await put('g/b5', { t: 'x', o: 3, bl: ['s-ssh', 'ssh-red', 'ssh-red'] })));
+// fun check (fix 13, spec/short-goals/motivation.md §11): kept on done goals only
+ok('fun answer kept on a done goal', (await put('g/f1', { t: 'x', o: 2, s: 2, p: 'shown', v: 1, fn: 1 })) === null
+  && (await get('g/f1')).fn === 1, JSON.stringify(await get('g/f1')));
+ok('...all three answers allowed', (await put('g/f1', { t: 'x', o: 2, s: 2, p: 'shown', v: 1, fn: 3 })) === null && (await get('g/f1')).fn === 3);
+ok('fun answer dropped on an active, a draft and a dropped goal', (await put('g/f2', { t: 'x', o: 2, fn: 1 })) === null && !('fn' in await get('g/f2'))
+  && (await put('g/f3', { t: 'x', o: 2, s: 4, fn: 2 })) === null && !('fn' in await get('g/f3'))
+  && (await put('g/f4', { t: 'x', o: 2, s: 3, fn: 3 })) === null && !('fn' in await get('g/f4')));
+ok('fun answer 0 refused', /bad value/.test(await put('g/f5', { t: 'x', o: 2, s: 2, p: 'shown', v: 1, fn: 0 })));
+ok('fun answer 4 refused', /bad value/.test(await put('g/f5', { t: 'x', o: 2, s: 2, p: 'shown', v: 1, fn: 4 })));
+ok('fun answer as text refused', /bad value/.test(await put('g/f5', { t: 'x', o: 2, s: 2, p: 'shown', v: 1, fn: '1' })));
+ok('a bad fun answer is refused on an active goal too', /bad value/.test(await put('g/f5', { t: 'x', o: 2, fn: 9 })));
 ok('valid probe saved', (await put('q/q1', { t: 'Which pentest cert fits a developer?', o: 1, h: 3, k: ['o-method'] })) === null);
 ok('probe question over 150 refused', /too long/.test(await put('q/q2', { t: 'x'.repeat(151), o: 1 })));
 ok('probe time box over 40 hours refused', /bad value/.test(await put('q/q2', { t: 'x', o: 1, h: 41 })));

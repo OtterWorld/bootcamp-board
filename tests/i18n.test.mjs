@@ -41,10 +41,11 @@ const sets = {
   'check.': ['named', 'provable', 'short', 'measurable', 'grounded', 'startable', 'focused'],
   'tab.': ['goals', 'board', 'probes', 'map', 'skills', 'learn', 'retro'],
   'gb.level.': ['skill', 'lead', 'proof', 'size', 'step'], 'gb.q.': ['skill', 'lead', 'proof', 'size', 'step'],
-  'gb.hint.': ['skill', 'lead', 'proof', 'size', 'step'], 'gb.kind.': ['bots', 'audit'],
+  'gb.kind.': ['bots', 'audit', 'explain'], 'gb.with.': ['writeUp', 'show'], 'gb.line.': ['interview', 'now', 'empty'],
+  'gb.days.': ['interview', 'now'], 'fun.': ['q', 'liked', 'unsure', 'not'],
   'retro.': ['demo', 'keep', 'change', 'try', 'demo.hint', 'keep.hint', 'change.hint', 'try.hint'],
 };
-for (const [p, xs] of Object.entries(sets)) for (const x of xs) ok((p + x) in en, 'en has ' + p + x);
+for (const [p, xs] of Object.entries(sets)) for (const x of xs) ok(has(en, p + x), 'en has ' + p + x);
 
 // 3. parity: same base keys in both languages, same {placeholders}, plural keys keep "other"
 const bases = c => new Set(Object.keys(c).map(base));
@@ -80,10 +81,12 @@ for (const p of ['p1', 'p2', 'p3']) ok(!!lib.paths[p]?.headline && !!lib.paths[p
 // 6. goal builder blocks: every route skill of a person with blocks has a set (1-2 leads, 1-2
 // proofs, 1-2 steps, two time boxes); ids unique and valid; audit leads name both frameworks;
 // a proof with slots has a label, two different numbers and {a} {b} in its title; filled texts fit
-// the goal limits (title 100, done-when 200 with the write-up, measure label 40, step 100) in
-// both languages; every block has its Russian texts with the same placeholders.
+// the goal limits (title 100, done-when 200 with the write-up or show note, measure label 40, step
+// 100) in both languages; every block has its Russian texts with the same placeholders. Each person
+// has a style with hints, and only the lead kinds of that style; Arch's sets are 3 or 5 days, and
+// explain leads continue "Now I can …" in both languages.
 const imp = p => import(pathToFileURL(join(root, p)).href);
-const { BLOCKS } = await imp('src/library/blocks.ts');
+const { BLOCKS, STYLE } = await imp('src/library/blocks.ts');
 const { PATHS } = await imp('src/library/paths.ts');
 const { TIME_BOXES } = { TIME_BOXES: [3, 5, 7, 10, 14] };
 ok(readFileSync(join(root, 'src/model/constants.ts'), 'utf8').includes('TIME_BOXES = [3, 5, 7, 10, 14]'), 'time boxes as expected by the block check');
@@ -91,17 +94,24 @@ const seen = new Set();
 const fill = (x, a, b) => x.replace(/\{a\}/g, String(a)).replace(/\{b\}/g, String(b));
 const blocks = [];
 for (const [pid, sets] of Object.entries(BLOCKS)) {
+  const st = STYLE[pid];
+  ok(!!st && st.offer >= 1 && st.kinds.length > 0 && ('gb.line.' + st.line) in en && has(en, 'gb.days.' + st.line) && ('gb.with.' + st.with) in en, pid + ' has a builder style');
+  if (!st) continue;
+  for (const l of ['skill', 'lead', 'proof', 'size', 'step']) ok(('gb.hint.' + pid + '.' + l) in en, pid + ' has the hint for ' + l);
   for (const k of PATHS[pid].route) ok(!!sets[k], pid + ' has blocks for route skill ' + k);
   for (const [k, set] of Object.entries(sets)) {
     ok(PATHS[pid].route.includes(k) && skillIds.includes(k), pid + ' blocks only for route skills: ' + k);
     for (const [part, n] of [['leads', 2], ['proofs', 2], ['steps', 2]]) ok(set[part].length >= 1 && set[part].length <= n, k + ' has 1-' + n + ' ' + part);
     ok(set.days.length === 2 && set.days.every(d => TIME_BOXES.includes(d)) && set.days[0] !== set.days[1], k + ' offers two time boxes');
+    if (pid === 'p2') ok(set.days[0] === 3 && set.days[1] === 5, k + ': Arch gets 3 or 5 days');
     for (const x of [...set.leads, ...set.proofs, ...set.steps]) {
       ok(/^[a-z0-9-]{1,40}$/.test(x.id) && !skillIds.includes(x.id) && !seen.has(x.id), 'block id ok and unique: ' + x.id);
-      seen.add(x.id); blocks.push([x, set]);
+      seen.add(x.id); blocks.push([x, set, st]);
     }
     for (const l of set.leads) {
-      ok(l.kind === 'bots' ? !l.iso && !l.soc : l.kind === 'audit' && !!l.iso && !!l.soc, 'lead ' + l.id + ': audit leads name ISO and SOC 2');
+      ok(st.kinds.includes(l.kind), 'lead ' + l.id + ': a kind of ' + pid + "'s style");
+      ok(l.kind === 'audit' ? !!l.iso && !!l.soc : !l.iso && !l.soc, 'lead ' + l.id + ': audit leads name ISO and SOC 2');
+      ok(l.kind !== 'explain' || (l.line.startsWith('explain ') && (lib.blocks[l.id]?.line ?? '').startsWith('объяснить')), 'lead ' + l.id + ': continues "Now I can …"');
       ok(l.kind !== 'audit' || (l.line.includes(l.iso.split(',')[0]) && l.line.includes(l.soc.split(',')[0])), 'lead ' + l.id + ': its line names the controls');
     }
     for (const p of set.proofs) {
@@ -111,7 +121,7 @@ for (const [pid, sets] of Object.entries(BLOCKS)) {
     }
   }
 }
-for (const [x] of blocks) {
+for (const [x, , st] of blocks) {
   const r = lib.blocks[x.id];
   ok(!!r, 'ru library has block ' + x.id);
   if (!r) continue;
@@ -120,7 +130,7 @@ for (const [x] of blocks) {
     ok(typeof r[field] === 'string' && r[field].length > 0 && !bad.test(r[field]), 'ru block ' + x.id + ' has ' + field);
     ok(ph(x[field]) === ph(r[field] || ''), 'same placeholders in block ' + x.id + ' ' + field);
   }
-  for (const [lang, v, wu] of [['en', x, en['gb.writeUp']], ['ru', { ...x, ...r }, ru['gb.writeUp']]]) {
+  for (const [lang, v, wu] of [['en', x, en['gb.with.' + st.with]], ['ru', { ...x, ...r }, ru['gb.with.' + st.with]]]) {
     const a = 999999, b = 1000000;
     if (v.title !== undefined) {
       ok(fill(v.title, a, b).length <= 100, lang + ' ' + x.id + ' title fits 100');

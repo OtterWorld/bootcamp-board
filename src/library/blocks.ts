@@ -1,12 +1,14 @@
 // Goal builder blocks (spec/short-goals/motivation.md): pieces a person picks, one level at a
-// time, to build a short goal without typing. Written per person; only Baksas has a set so far.
+// time, to build a short goal without typing. Written per person: Baksas and Arch so far, each
+// with a style of their own (STYLE).
 // Our own text. Russian: src/i18n/ru.library.json (blocks). Control numbers: ISO/IEC 27001:2022
 // (Annex A, or a clause) and the AICPA Trust Services Criteria used for SOC 2.
 // In proofs, {a} is the number before and {b} the number after; they become the goal's measure.
 import type { PersonId } from '../model/types';
 
-export type LeadKind = 'bots' | 'audit';
-/** What the skill leads to. Audit leads name the controls they give evidence for. */
+export type LeadKind = 'bots' | 'audit' | 'explain';
+/** What the skill leads to. Audit leads name the controls they give evidence for; explain leads
+ *  are what the person can then explain to a friend. */
 export interface Lead { id: string; kind: LeadKind; text: string; line: string; iso?: string; soc?: string }
 /** A lab result. With a label it has two number slots, {a} → {b}, stored as the goal's measure. */
 export interface Proof { id: string; title: string; text: string; line: string; label?: string; base?: number; target?: number }
@@ -21,6 +23,25 @@ export interface BlockSet {
 
 const bots = (id: string, text: string, line: string): Lead => ({ id, kind: 'bots', text, line });
 const audit = (id: string, iso: string, soc: string, text: string, line: string): Lead => ({ id, kind: 'audit', iso, soc, text, line });
+const explain = (id: string, text: string, line: string): Lead => ({ id, kind: 'explain', text, line });
+
+/** How the builder speaks to one person (spec/short-goals/motivation.md §11). */
+export interface Style {
+  /** how many route skills the first level offers */
+  offer: number;
+  /** the lead kinds written for this person */
+  kinds: LeadKind[];
+  /** the centre sentence: an interview line, or "Now I can …" */
+  line: 'interview' | 'now';
+  /** what comes with every proof: a half-page write-up, or a 5-minute show to a teammate */
+  with: 'writeUp' | 'show';
+  /** finished goals ask "Did you enjoy it?" */
+  fun: boolean;
+}
+export const STYLE: Partial<Record<PersonId, Style>> = {
+  p2: { offer: 1, kinds: ['explain'], line: 'now', with: 'show', fun: true },
+  p3: { offer: 3, kinds: ['bots', 'audit'], line: 'interview', with: 'writeUp', fun: false },
+};
 
 // Baksas: a sysadmin heading for a startup where bots and compliance (SOC 2, ISO 27001) are
 // everywhere. Proofs happen in a lab and come with a half-page write-up to show in an interview.
@@ -247,10 +268,169 @@ const P3: Record<string, BlockSet> = {
   },
 };
 
-export const BLOCKS: Partial<Record<PersonId, Record<string, BlockSet>>> = { p3: P3 };
+// Arch: a complete beginner, curious and not sure yet where to go. Small wins of 3 or 5 days: each
+// lead is something Arch can then explain to a friend, each proof a 5-minute show to a teammate.
+// Lead lines continue the sentence "Now I can …".
+const P2: Record<string, BlockSet> = {
+  'b-map': {
+    leads: [
+      explain('map-jobs', 'What five security jobs do all day, one sentence each.', 'explain what five security jobs do all day'),
+      explain('map-me', 'Which of those jobs sounds most like you, and why.', 'explain which security job sounds most like me, and why'),
+    ],
+    proofs: [{ id: 'map-count', title: 'Security jobs I can explain {a} → {b}',
+      text: 'Security jobs I can explain from memory, one sentence each: up from {a} to {b}.',
+      line: 'the security jobs I can explain went from {a} to {b}', label: 'security jobs I can explain', base: 0, target: 5 }],
+    steps: [{ id: 'map-day', text: 'Read one day-in-the-life story of a SOC analyst' }],
+    days: [3, 5],
+  },
+  'b-accounts': {
+    leads: [
+      explain('acc-mfa', 'Why a second factor stops most account takeovers.', 'explain why a second factor stops most account takeovers'),
+      explain('acc-pm', 'Why a password manager beats a good memory.', 'explain why a password manager beats a good memory'),
+    ],
+    proofs: [
+      { id: 'acc-mfa-on', title: 'Important accounts with MFA {a} → {b}',
+        text: 'Important accounts with a second factor (email, bank, GitHub): up from {a} to {b}, shown in their settings with no codes on screen.',
+        line: 'my important accounts with MFA went from {a} to {b}', label: 'important accounts with MFA', base: 1, target: 4 },
+      { id: 'acc-pwned', title: 'Have I Been Pwned: my addresses checked',
+        text: 'Every email address I use checked on Have I Been Pwned, and the password changed wherever one showed up in a breach.',
+        line: 'every address of mine is checked on Have I Been Pwned' },
+    ],
+    steps: [{ id: 'acc-pm-try', text: 'Install a password manager and save one login in it' }],
+    days: [3, 5],
+  },
+  'b-phishing': {
+    leads: [
+      explain('ph-link', 'The three things to check before clicking a link.', 'explain the three things to check before clicking a link'),
+      explain('ph-urgent', 'Why urgent, scary emails are a red flag.', 'explain why urgent, scary emails are a red flag'),
+    ],
+    proofs: [
+      { id: 'ph-quiz', title: 'Phishing quiz: score {a} → {b} of 8',
+        text: 'Google phishing quiz score up from {a} to {b} out of 8, with the trick behind each mistake explained.',
+        line: 'my phishing quiz score went from {a} to {b} out of 8', label: 'phishing quiz score (of 8)', base: 5, target: 8 },
+      { id: 'ph-spam', title: 'Warning signs found in my spam {a} → {b}',
+        text: 'Warning signs found and explained on real messages from my own spam folder: up from {a} to {b}.',
+        line: 'the warning signs I found in my own spam went from {a} to {b}', label: 'warning signs found', base: 0, target: 3 },
+    ],
+    steps: [{ id: 'ph-cold', text: 'Take the phishing quiz once, cold, and note the score' }],
+    days: [3, 5],
+  },
+  'b-cia': {
+    leads: [
+      explain('cia-three', 'Confidentiality, integrity and availability, with an everyday example each.',
+        'explain confidentiality, integrity and availability with an everyday example each'),
+    ],
+    proofs: [{ id: 'cia-match', title: 'C, I or A: real attacks matched {a} → {b}',
+      text: 'Real attacks matched to C, I or A, each with the control that would have stopped it: up from {a} to {b}.',
+      line: 'the real attacks I can match to C, I or A went from {a} to {b}', label: 'attacks matched to C, I or A', base: 0, target: 3 }],
+    steps: [{ id: 'cia-news', text: 'Pick one security news story and decide: C, I or A?' }],
+    days: [3, 5],
+  },
+  'b-lab': {
+    leads: [
+      explain('lab-own', 'Why you only practise attacks on machines you own.', 'explain why I only practise attacks on machines I own'),
+      explain('lab-snap', 'What a snapshot is, and why it makes breaking things safe.', 'explain why a snapshot makes breaking things safe'),
+    ],
+    proofs: [{ id: 'lab-vms', title: 'Home lab: VMs on a host-only network {a} → {b}',
+      text: 'VMs on a host-only network up from {a} to {b} (Kali and Ubuntu), and a snapshot rolled back live.',
+      line: 'the VMs in my home lab went from {a} to {b}, and a rollback worked', label: 'lab VMs on a host-only network', base: 0, target: 2 }],
+    steps: [{ id: 'lab-vbox', text: 'Install VirtualBox and download the Kali VM image' }],
+    days: [3, 5],
+  },
+  'b-shell': {
+    leads: [
+      explain('sh-moves', 'How to move around, read files and search them in a terminal.', 'explain how to move around, read and search files in a terminal'),
+      explain('sh-why', 'Why almost every security tool runs in a terminal.', 'explain why almost every security tool runs in a terminal'),
+    ],
+    proofs: [{ id: 'sh-bandit', title: 'Bandit: levels solved {a} → {b}',
+      text: 'OverTheWire Bandit levels solved up from {a} to {b}, the command for each in my notes, one level replayed live.',
+      line: 'my Bandit levels went from {a} to {b}', label: 'Bandit levels solved', base: 0, target: 5 }],
+    steps: [{ id: 'sh-login', text: 'Log in to Bandit level 0 over SSH' }],
+    days: [3, 5],
+  },
+  'b-ctf': {
+    leads: [
+      explain('ctf-flag', 'What a capture-the-flag is, and how a flag gets found.', 'explain what a CTF is and how a flag gets found'),
+      explain('ctf-stuck', 'How to get unstuck: read the hint, try one idea, ask, then read a write-up.', 'explain how to get unstuck on a puzzle without giving up'),
+    ],
+    proofs: [{ id: 'ctf-solved', title: 'picoCTF: challenges solved {a} → {b}',
+      text: 'picoGym practice challenges solved up from {a} to {b}, from at least two categories, one solved again live.',
+      line: 'my solved picoCTF challenges went from {a} to {b}', label: 'picoCTF challenges solved', base: 0, target: 3 }],
+    steps: [{ id: 'ctf-join', text: 'Make a picoCTF account and open the picoGym' }],
+    days: [3, 5],
+  },
+  'b-crypto': {
+    leads: [
+      explain('cr-three', 'Hashing, encryption and signing, in plain words.', 'explain hashing, encryption and signing in plain words'),
+      explain('cr-weak', 'Why a weak password hash falls in seconds.', 'explain why a weak password hash falls in seconds'),
+    ],
+    proofs: [{ id: 'cr-crack', title: 'hashcat: lab hashes cracked {a} → {b}',
+      text: 'Weak MD5 hashes I made in my lab and cracked with hashcat: up from {a} to {b}, one cracked live.',
+      line: 'the weak lab hashes I cracked went from {a} to {b}', label: 'lab hashes cracked', base: 0, target: 3 }],
+    steps: [{ id: 'cr-md5', text: 'Make an MD5 hash of a test word in the terminal' }],
+    days: [3, 5],
+  },
+  'b-http': {
+    leads: [
+      explain('http-req', 'What is inside one HTTP request and its answer: method, headers, cookies, status code.',
+        'explain what is inside one HTTP request and its answer'),
+    ],
+    proofs: [{ id: 'http-hdrs', title: 'Dev tools: request headers explained {a} → {b}',
+      text: 'Headers of a login request explained in browser dev tools, with its cookies and status code: up from {a} to {b}. Test account only.',
+      line: 'the request headers I can explain went from {a} to {b}', label: 'headers explained', base: 0, target: 5 }],
+    steps: [{ id: 'http-net', text: 'Open the Network tab in dev tools and reload any page' }],
+    days: [3, 5],
+  },
+  'b-vulns': {
+    leads: [
+      explain('vu-cve', 'What a CVE is, and what its CVSS score says.', 'explain what a CVE is and what its CVSS score says'),
+    ],
+    proofs: [{ id: 'vu-looked', title: 'CVEs looked up {a} → {b}',
+      text: 'Real CVEs looked up in five lines each (score, who is affected, the fix): up from {a} to {b}.',
+      line: 'the CVEs I can explain went from {a} to {b}', label: 'CVEs looked up', base: 0, target: 3 }],
+    steps: [{ id: 'vu-first', text: 'Look up one CVE for software you use on cve.org' }],
+    days: [3, 5],
+  },
+  'w-top10': {
+    leads: [
+      explain('top-three', 'Three OWASP Top 10 risks, each with an everyday example.', 'explain three OWASP Top 10 risks with an example each'),
+    ],
+    proofs: [{ id: 'top-cats', title: 'OWASP Top 10: categories explained {a} → {b}',
+      text: 'OWASP Top 10 categories explained with an everyday example each: up from {a} to {b}.',
+      line: 'the Top 10 categories I can explain went from {a} to {b}', label: 'Top 10 categories explained', base: 0, target: 3 }],
+    steps: [{ id: 'top-first', text: 'Read the first category of the OWASP Top 10' }],
+    days: [3, 5],
+  },
+  'b-attack': {
+    leads: [
+      explain('att-steps', 'How an attack unfolds step by step, with the ATT&CK name of each step.', 'explain how an attack unfolds, step by step'),
+    ],
+    proofs: [{ id: 'att-story', title: 'ATT&CK: techniques found in a breach story {a} → {b}',
+      text: 'Techniques found in one real breach report, each with its ATT&CK ID: up from {a} to {b}.',
+      line: 'the ATT&CK techniques I found in a breach story went from {a} to {b}', label: 'ATT&CK techniques found', base: 0, target: 3 }],
+    steps: [{ id: 'att-tactics', text: 'Read the list of ATT&CK tactics on the MITRE site' }],
+    days: [3, 5],
+  },
+  'b-secplus': {
+    leads: [
+      explain('sp-map', 'What entry-level security covers, with the Security+ objectives as a map.', 'explain what entry-level security covers'),
+    ],
+    proofs: [{ id: 'sp-rated', title: 'Security+: objectives rated {a} → {b}',
+      text: 'Security+ exam objectives rated know, partly or not yet: up from {a} to {b}, and the weakest one explained after study.',
+      line: 'the Security+ objectives I rated went from {a} to {b}', label: 'Security+ objectives rated', base: 0, target: 10 }],
+    steps: [{ id: 'sp-pdf', text: 'Download the Security+ exam objectives' }],
+    days: [3, 5],
+  },
+};
+
+export const BLOCKS: Partial<Record<PersonId, Record<string, BlockSet>>> = { p2: P2, p3: P3 };
 
 /** The block set for a person and skill, if one is written. */
 export const blockSet = (pid: string, skill: string): BlockSet | undefined =>
   (BLOCKS as Record<string, Record<string, BlockSet> | undefined>)[pid]?.[skill];
 /** True when the person builds goals from blocks (otherwise: the typed formulator). */
 export const buildsWithBlocks = (pid: string): boolean => !!(BLOCKS as Record<string, unknown>)[pid];
+/** The builder style of someone who builds with blocks. */
+export const styleOf = (pid: string): Style => (STYLE as Record<string, Style | undefined>)[pid] ?? STYLE.p3!;
+/** True when the person's finished goals ask "Did you enjoy it?". */
+export const asksFun = (pid: string): boolean => !!(STYLE as Record<string, Style | undefined>)[pid]?.fun;

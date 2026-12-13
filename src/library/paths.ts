@@ -26,8 +26,9 @@ export const PATHS: Record<PersonId, Path> = {
     headline: 'Security basics, one small win at a time',
     style: 'Goals of a few days with tiny steps. Only what security needs: no general networking or programming detours.',
     days: 7,
-    route: ['b-map', 'b-accounts', 'b-phishing', 'b-cia', 'b-lab', 'b-shell', 'b-crypto', 'b-http', 'b-vulns', 'w-top10',
-      'b-ctf', 'b-attack', 'b-secplus'],
+    // The first CTF comes right after the shell (it needs it): puzzles early help find out what is fun.
+    route: ['b-map', 'b-accounts', 'b-phishing', 'b-cia', 'b-lab', 'b-shell', 'b-ctf', 'b-crypto', 'b-http', 'b-vulns',
+      'w-top10', 'b-attack', 'b-secplus'],
   },
   // System administrator, strong on protocols, not DevOps: short bursts that pay off on real servers.
   p3: {

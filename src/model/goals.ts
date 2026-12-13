@@ -80,5 +80,5 @@ export const canStart = (checks: Check[]) => checks.every(c => c.ok || !c.requir
 /** An empty draft for a person. */
 export const newDraft = (id: string, owner: PersonId, sprint: number, skills: string[] = []): Goal => ({
   id, title: '', owner, doneWhen: '', skills, status: 'draft', proof: '', verifiedBy: '', doneAt: '', startDate: '',
-  due: '', steps: [], measure: null, health: 'ok', checkIn: '', fromProbe: '', sprint, notes: '', blocks: [],
+  due: '', steps: [], measure: null, health: 'ok', checkIn: '', fromProbe: '', sprint, notes: '', blocks: [], fun: '',
 });
