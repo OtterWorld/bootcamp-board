@@ -12,6 +12,7 @@ back here; when they disagree with a spec, one of them is a bug.
 | [map/](map/README.md) | Expedition map (graph view) | describes what exists |
 | [i18n/](i18n/README.md) | English and Russian UI | v1 |
 | [sync/](sync/README.md) | Saving and sync: no lost updates | v1 built (fix 11) |
+| [sign-in/](sign-in/README.md) | Sign-in: at most 3 devices at a time | v1 built (fix 14) |
 
 ## How a spec is written
 Each model folder has a `README.md` with the same sections, so they are easy to compare:

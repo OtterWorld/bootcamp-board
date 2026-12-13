@@ -24,6 +24,8 @@ export const LIM = {
   cap: 100, tnotes: 300, pw: 200, q: 60, doneWhen: 200, question: 150, finding: 500, measure: 40, step: 100,
 } as const;
 export const MAX = { links: 5, caps: 8, techPerPerson: 20, docs: 3000, skillsPerItem: 6, probeHours: 40, steps: 5, measureValue: 1000000, blocks: 4 } as const;
+/** Signed-in devices at a time; the real limit is in board_login (spec/sign-in). */
+export const SESSIONS = 3;
 
 // Short goals (spec/short-goals): time box choices and limits, in days.
 export const TIME_BOXES = [3, 5, 7, 10, 14];

@@ -464,11 +464,33 @@ const TODAY = ymd(new Date());
     await sleep(45000);
     out.push('INFO traffic: ' + JSON.stringify(await (await fetch('/stats')).json()));
 
+    // three places at a time (spec/sign-in): this page and tok2 hold two
+    const PW = 'correct horse battery staple';
+    const raw = async (fn, b) => { const r = await fetch('/rest/v1/rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: 'x' }, body: JSON.stringify(b) }); return { ok: r.ok, text: await r.text() }; };
+    const alive = async tk => (await raw('board_sync', { p_tok: tk, p_since: 0 })).ok;
+    const tok3 = await api('board_login', { p_pw: PW, p_remember: false });
+    const fourth = await raw('board_login', { p_pw: PW, p_remember: false });
+    P('a fourth sign-in is refused while three are signed in', /^[0-9a-f]{48}$/.test(tok3) && !fourth.ok && fourth.text.includes('all places taken'), fourth.text);
+    $('othersBtn').click();
+    P('sign out other devices asks once more', await until(() => $('othersBtn').textContent === 'Sign out all other devices?', 5000), $('othersBtn').textContent);
+    $('othersBtn').click();
+    P('...then signs the two others out and says how many', await until(() => bannerHas('Other devices signed out: 2.')), $('banner') && $('banner').textContent);
+    P('...this page stays signed in and syncing', !$('gateForm') && await until(synced, 10000) && /^[0-9a-f]{48}$/.test(localStorage.getItem('opsTok')));
+    P('...the other devices are signed out', !(await alive(tok2)) && !(await alive(tok3)));
+    const tok4 = await api('board_login', { p_pw: PW, p_remember: false });
+
     // sign out
     $('lockBtn').click();
     P('sign out returns to the password screen and forgets the token', await until(() => $('gateForm') && !localStorage.getItem('opsTok')));
-    const after = await fetch('/rest/v1/rpc/board_sync', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: 'x' }, body: JSON.stringify({ p_tok: tok2, p_since: 0 }) });
-    P('other device session still valid', after.ok);
+    P('other device session still valid', await alive(tok4));
+
+    // the sign-in screen when all places are taken elsewhere
+    const tok5 = await api('board_login', { p_pw: PW, p_remember: false }), tok6 = await api('board_login', { p_pw: PW, p_remember: false });
+    setv($('gPw'), PW); $('gateForm').requestSubmit();
+    P('sign-in screen says all places are taken', await until(() => $('gErr').textContent.startsWith('All places are taken: at most 3 devices')) && /^[0-9a-f]{48}$/.test(tok6), $('gErr').textContent);
+    await api('board_logout', { p_tok: tok5 });
+    $('gateForm').requestSubmit();
+    P('after one device signs out, the same password signs in', await until(() => $('ops') && synced()));
   } catch (e) { out.push('ERROR ' + e.stack); }
   out.push('END'); show();
 })();

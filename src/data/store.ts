@@ -304,8 +304,9 @@ export async function login(pw: string, remember: boolean): Promise<string> {
     unlock();
     return '';
   } catch (e) {
-    return /too many attempts/.test((e as Error).message)
-      ? 'gate.tooMany'
+    const m = (e as Error).message;
+    return /too many attempts/.test(m) ? 'gate.tooMany'
+      : /all places taken/.test(m) ? 'gate.full'
       : 'gate.unreachable';
   }
 }
@@ -313,6 +314,17 @@ export async function logout() {
   const t = tok;
   lock('');
   if (t) try { await rpc('board_logout', { p_tok: t }); } catch { /* the token expires anyway */ }
+}
+/** Signs every other device out; this one stays signed in (spec/sign-in). */
+export async function signOutOthers() {
+  if (!tok) return;
+  try {
+    const n = Number(await rpc('board_logout', { p_tok: tok, p_others: true })) || 0;
+    note(n ? 'app.othersOut' : 'app.othersNone', { n });
+  } catch (e) {
+    if (/bad session/.test((e as Error).message)) lock('gate.ended');
+    else note('app.othersFailed', undefined, true);
+  }
 }
 
 export function start() {

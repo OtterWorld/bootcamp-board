@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ONLINE } from './config';
-import { login, logout, note, save, saveMany, useBoard, type SaveItem } from './data/store';
+import { login, logout, note, save, saveMany, signOutOthers, useBoard, type SaveItem } from './data/store';
 import { pathText, t, tn, useLang } from './i18n';
 import { PATHS } from './library/paths';
 import { skillName } from './library/skills';
-import { LENS, LIM, NAMES, PIDS, isPid } from './model/constants';
+import { LENS, LIM, NAMES, PIDS, SESSIONS, isPid } from './model/constants';
 import { isLive } from './model/goals';
 import { levelOf, recommended, skillStates, xpOf } from './model/progress';
 import { clean, fmtDay, parseDay, ymd } from './model/text';
@@ -54,7 +54,7 @@ function Gate({ msg }: { msg: string }) {
         <p id="gTeam">{t('gate.team', { a: NAMES.p1, b: NAMES.p2, c: NAMES.p3 })}</p>
         <label>{t('gate.password')}<input type="password" id="gPw" autoComplete="current-password" maxLength={LIM.pw} required autoFocus value={pw} onChange={e => setPw(e.target.value)} /></label>
         <label className="chk small"><input type="checkbox" id="gRem" checked={remember} onChange={e => setRemember(e.target.checked)} /> {t('gate.remember')}</label>
-        <Warn id="gErr" msg={err ? t(err) : ''} />
+        <Warn id="gErr" msg={err ? t(err, { n: SESSIONS }) : ''} />
         <button className="pri" id="gBtn" disabled={busy}>{busy ? t('gate.checking') : t('gate.unlock')}</button>
       </form>
     </div>
@@ -136,6 +136,7 @@ function Main() {
         <footer>
           <span>{ONLINE ? t('app.footerOnline') : t('app.footerDemo')} {t('app.noSecrets')}</span>
           <button id="exportBtn" onClick={() => exportBoard(b)}>{t('app.export')}</button>
+          {ONLINE && <OthersButton />}
           {ONLINE && <button id="lockBtn" onClick={() => void logout()}>{t('app.signOut')}</button>}
         </footer>
       </main>
@@ -143,6 +144,17 @@ function Main() {
       <WhoDialog open={who} onPick={p => { setWho(false); if (p) setMe(p); }} />
       {skill && <SkillDrawer id={skill} onClose={closeSkill} />}
     </Ctx.Provider>
+  );
+}
+
+/** Signs every other device out (spec/sign-in): the first click asks, a second within 5 s does it. */
+function OthersButton() {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 5000); return () => clearTimeout(tm); }, [armed]);
+  return (
+    <button id="othersBtn" onClick={() => { if (!armed) { setArmed(true); return; } setArmed(false); void signOutOthers(); }}>
+      {armed ? t('app.othersConfirm') : t('app.signOutOthers')}
+    </button>
   );
 }
 
