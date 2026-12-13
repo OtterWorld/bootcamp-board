@@ -5,5 +5,9 @@ sql/
 # Personal Claude Code settings
 .claude/settings.local.json
 .DS_Store
-# Test dependencies (npm install inside tests/)
-tests/node_modules/
+# Dependencies and build output
+node_modules/
+dist/
+# Other local env files (only the example is committed)
+.env.*
+!.env.example

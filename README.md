@@ -1,22 +1,42 @@
 # Bootcamp ops board
 
 A private, text-only board for a fixed 3-person cybersecurity study group (names are set in
-`app.js`, `NAMES`). Four views:
+`src/model/constants.ts`, `NAMES`). Built with React, TypeScript, Vite and React Flow, on a
+free Supabase database. The page opens on a password screen; the team shares one password,
+which the database exchanges for a session.
 
-- **Board**: a lane per person, Backlog → In progress → Proof pending → Done. Every card needs
-  a proof of done, and only a teammate can verify it.
-- **Learning stack**: one block per technology you're learning, with up to 5 links,
-  up to 8 "I can..." capabilities, a score and a level.
-- **Skill trees**: hexagon nodes that unlock as verified work comes in.
-- **Demo and retro**: per sprint, with history.
+## How it works: goals, probes and a map
+- **Goals** are short and tangible: one or two weeks, with a *done when* line saying what you
+  will show. Proof is required, and only a teammate can verify a goal (or a card) as done.
+- **Probes** are for what we don't know yet: a time-boxed question ("Is Wazuh light enough for
+  our servers?", 1 to 40 hours). When the time is up you write what you found and decide:
+  *make it a goal*, *later* or *not for me*. A probe that becomes a goal stays linked to it.
+- **Cards** on the kanban board are the small steps toward a goal (Backlog → In progress →
+  Proof pending → Done), and a goal shows how many of its steps are done.
+- **The skill library** (`src/library/skills.ts`) has 55 concrete skills in six areas
+  (basics, web, secure delivery, offense, defense, risk). Each has a *done when* proof, why it
+  matters, what it builds on, and links to open material (OWASP, PortSwigger Web Security
+  Academy, OverTheWire, MITRE ATT&CK, CIS, NIST, tool docs). The text is ours; sources are linked.
+- **Routes** (`src/library/paths.ts`) are a suggested order through the library for each person,
+  with starter goals and probes:
+  - Momon: proactive AppSec in the code he ships, then a pentest crash course.
+  - Arch: security basics only, one small win at a time.
+  - Baksas: short bursts that harden, watch and respond on the servers he runs.
+- **The map** draws one person's skills as a graph with fog of war. A skill is *proven* when a
+  goal or card with it is verified, *in progress* while one is open, *scouted* when a probe looks
+  at it, *next* when everything it builds on is proven, and in the fog otherwise. Probes and
+  goals sit beside the skills they explore and train.
 
-Static site (any static host) + a free Supabase database. The page opens on a password screen;
-the team shares one password, which the database exchanges for a session.
+Views: **Board**, **Goals and probes**, **Map**, **Skills** (route + library, with a drawer
+to turn any skill into a goal or a probe), **Learning stack** (tools you're learning, with
+links and "I can..." capabilities), **Retro** (per sprint, with history).
 
-Files: `index.html` (page), `app.js` (logic), `config.js` (placeholders for the Supabase URL
-and publishable key), `dev-server.js` (local preview), `.github/workflows/pages.yml` (deploy).
-Kept out of the repo by `.gitignore`: `.env` (real values for local preview) and `sql/`
-(database setup in six phases, run by hand in Supabase).
+## Files
+- `index.html`, `src/` (the app), `vite.config.ts`, `tsconfig.json`, `package.json`.
+- `.github/workflows/pages.yml`: the deploy (manual only).
+- `tests/`: database and browser tests.
+- Kept out of the repo by `.gitignore`: `.env` (real values for local preview), `sql/`
+  (database setup, run by hand in Supabase), `node_modules/`, `dist/`.
 
 ## Set up (about 10 minutes, once)
 
@@ -38,11 +58,13 @@ Kept out of the repo by `.gitignore`: `.env` (real values for local preview) and
    | `4-web-functions.sql` | the four functions the page calls | 4 `board_...` names |
    | `5-access.sql` | lets the public key call those four | true, false |
    | `6-password.sql` | the team password | `password_is_set` true |
-   | `7-fix-login.sql` | only for databases set up before the fix: wrong passwords no longer error | `login_result` null |
+   | `7-fix-login.sql` | only for databases set up before that fix | `login_result` null |
+   | `8-goals-and-probes.sql` | only for databases set up before goals and probes | a cleaned goal with `"k": ["s-ssh"]` |
 
-   Any time later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info`
-   or `CHECK`. If Supabase warns about "destructive operations" for phases 3, 4 or 7,
-   that is the cleanup `delete` lines inside the functions; they don't run at setup.
+   A fresh install needs phases 1 to 6 only (they already include fixes 7 and 8). Any time
+   later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
+   Supabase warns about "destructive operations", that is `create or replace` or the cleanup
+   `delete` lines inside the functions; no saved data is touched.
 
 3. For phase 6, replace `CHANGE-ME` with your own password (12 to 200 characters) in the
    Supabase editor only, then delete that query in Supabase (it keeps a list of your
@@ -50,91 +72,94 @@ Kept out of the repo by `.gitignore`: `.env` (real values for local preview) and
 4. **Authentication > Sign In / Providers**: turn off **Allow new users to sign up**.
 5. **Project Settings > Data API / API Keys**: note the **Project URL** and the
    **publishable** key (`sb_publishable_...`). Never use the `service_role` / `sb_secret_`
-   key; the page, the dev server and the deploy all refuse it.
+   key; the build refuses it.
 
 ### 2. Website
-The two values never go into a committed file. `config.js` holds placeholders, filled in:
+The two values never go into a committed file. They are compiled into the page at build time:
 - **Online**: GitHub repo > **Settings > Secrets and variables > Actions** > New repository
   secret: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Then **Settings > Pages** > Source:
   **GitHub Actions**. Deploying is manual: **Actions > Deploy board to GitHub Pages > Run
-  workflow** (branch `main`). It fills in `config.js` and publishes `index.html`, `app.js`
-  and `config.js` only. Pushing alone publishes nothing. (Pages on a private
-  repo needs a paid GitHub plan; otherwise use a public repo or Cloudflare Pages.)
-- **Locally**: copy `.env.example` to `.env`, fill in the same two names, run
-  `node dev-server.js` and open http://localhost:8080.
+  workflow** (branch `main`). It installs the exact locked packages, type-checks, builds and
+  publishes `dist/` only; it refuses to build without both values. Pushing alone publishes nothing.
+- **Locally**: `npm install`, copy `.env.example` to `.env` and fill in the same two names, then
+  `npm run dev` and open http://127.0.0.1:8080. Without `.env` the page runs in demo mode.
 
 Once live, every visitor's browser receives both values; they are public by design. The
 team password is what keeps the board private.
 
 ### 3. First visit
-Open the site, enter the password, pick who you are, and click **Load starter cards** once.
-Send the link and the password to the other two in a private chat.
+Open the site, enter the password and pick who you are. On an empty board, **Load starter
+board** creates sprint 1, everyone's role, and three starter goals and two probes per person.
+On a board that already has items, **Goals and probes** offers **Load starter goals** for
+anyone who has none yet. Send the link and the password to the other two in a private chat.
 
 ## Input limits
 The page and the database enforce the same limits (characters):
 
 | Field | Limit | Rules |
 |---|---|---|
-| Card goal | 100 | required, one line |
-| Proof of done | 300 | required before *Proof pending* / *Done*; links become clickable |
-| Card notes | 500 | line breaks allowed |
+| Card / goal title | 100 | required, one line |
+| Goal "done when" | 200 | line breaks allowed |
+| Proof | 300 | required before *Proof pending* / *Done*; links become clickable |
+| Notes (card, goal) | 500 | line breaks allowed |
+| Probe question | 150 | required, one line |
+| Probe finding | 500 | required to close a probe, with a decision |
+| Probe time box | 1 to 40 hours | whole hours |
+| Skills on a goal or probe | 6 | ids from the skill library |
 | Retro note | 200 | one line |
-| Day job | 40 | one line |
-| Sprint goal | 300 | line breaks allowed |
+| Day job / sprint focus | 40 / 300 | |
 | Technology name | 40 | required, one line |
 | Link title / address | 40 / 300 | full `https://` (or `http://`) address only |
 | Capabilities | 8 lines of 100 | one per line, duplicates removed |
 | Technology notes | 300 | line breaks allowed |
 | Password | 12 to 200 | |
 
-Counts: 3 members (fixed), 20 technologies per person, 5 links and 8 capabilities per
-technology, 3000 items in total. Control characters and invisible text-direction characters
-are removed on the page and rejected by the database.
+Counts: 3 members (fixed), 20 technologies per person, 3000 items in total. Control characters
+and invisible text-direction characters are removed on the page and rejected by the database.
 
 ## Security
 - Tables and helper functions live in a private schema, `board`, that the web API can't
-  reach (in the Table Editor, pick schema **board** to see them). The public key in
-  `config.js` can only call four functions: `board_login`, `board_logout`, `board_sync` and
-  `board_save`.
+  reach. The public key can only call four functions: `board_login`, `board_logout`,
+  `board_sync` and `board_save`.
 - The password is stored only as a bcrypt hash. Signing in returns a random session token
   (12 hours, or 30 days with "keep me signed in", renewed while the device is in use); the
   device keeps the token, never the password, and the database keeps only the token's hash.
   **Sign out** ends the session on the server.
 - 30 wrong passwords in a row (each within 10 minutes of the last) pause new sign-ins for
   10 minutes; people already signed in keep working.
-- The database checks every save field by field and stores only known fields. A card can only
-  be *Done* when someone other than its owner verified it.
-- The page loads nothing from third parties, has a strict Content Security Policy, refuses to
-  be embedded in other sites, and shows all text as text.
+- The database checks every save field by field and stores only known fields. Cards and goals
+  can only be *Done* when someone other than their owner verified them.
+- The page loads nothing from third parties, may connect only to its own Supabase project
+  (Content Security Policy), refuses to be embedded in other sites, and React shows all text as text.
+- The deploy runs pinned GitHub actions, installs exactly what `package-lock.json` lists without
+  running package install scripts, and checks the build for leftover placeholders and secret keys.
 - Limits of the design: everyone shares one password, so "I am" is on trust and there is no
   edit history. Don't put secrets or real findings from work systems on the board.
-  **Download a copy** (footer) saves a backup file.
+  **Export JSON** (footer) saves a backup file.
 
 ## Data and traffic
-- Records use short keys and leave out empty values, so they take about half the space of
-  plain field names. Scores, levels, XP and skill trees are calculated on each device, never
-  stored. Each short key is explained next to its check in `sql/2-checks.sql` (`board.clean`).
+- Each record is one row: `path` (type and id, like `g/mxl48hz9xwhu5`) → compact JSON with short
+  keys, empty values left out. Paths: `m` sprint, `p/1-3` member, `c/` card, `g/` goal, `q/` probe,
+  `t/` technology, `r/` retro note. Ids are made in the browser (time + random part), so a retried
+  save updates the same row. XP, levels and skill states are calculated on each device, never stored.
+  Each short key is explained next to its check in `sql/2-checks.sql` (`board.clean`).
 - Each change gets a revision number. Devices download only what changed since their last
   check, start by checking every 4 seconds, and slow down to every 30 seconds while nothing
-  changes. A "nothing changed" answer is 2 bytes; the whole starter board is about 4 KB.
-- Worst-case storage, with every field of all 3000 items full, is under 15 MB against the
-  free plan's 500 MB. Deleted items leave a small marker for 7 days (at most 3000 markers).
-  Sessions are capped at 50. On the free
-  plan without a card there are no overage charges: over a limit, Supabase restricts the
-  project (error 402) instead of billing. A free project **pauses after a week without
+  changes. A "nothing changed" answer is 2 bytes.
+- Deleted items leave a small marker (path, no data) for 7 days, so other devices learn about
+  the deletion; at most 3000 markers are kept. Worst-case storage is well under the free plan's
+  500 MB. On the free plan without a card there are no overage charges: over a limit, Supabase
+  restricts the project instead of billing. A free project **pauses after a week without
   activity**; click **Restore** in the dashboard and the data is still there.
 
 ## Tests
-Need Node and the local `sql/` folder (they skip without it):
+Need Node, Chrome (for the browser tests) and the local `sql/` folder (they skip without it):
 
-    cd tests && npm install
+    npm install
     npm run test:db    # every database rule, in PGlite (Postgres in WebAssembly), ~1 min
-    npm run test:e2e   # the real page in headless Chrome against a local stand-in, a few min
+    npm run test:e2e   # a real production build in headless Chrome against a local stand-in, a few min
     npm test           # both
+    npm run build      # type-check and build (demo mode without .env)
 
 The database tests also check that every `update`/`delete` in `sql/` has a `where`
 (Supabase refuses them otherwise, and PGlite can't show that).
-
-## Demo mode
-Opened without its settings filled in (for example `index.html` straight from disk), the
-page runs on its own and saves to that browser only.

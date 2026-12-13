@@ -1,9 +1,9 @@
 # Publishes the board to GitHub Pages. Manual only: pushing does NOT deploy.
 # To deploy: repo > Actions > "Deploy board to GitHub Pages" > Run workflow (branch: main).
-# Fills config.js from two repository secrets (Settings > Secrets and variables > Actions):
+# Builds the React app with two repository secrets (Settings > Secrets and variables > Actions):
 #   SUPABASE_URL              https://xxxx.supabase.co
 #   SUPABASE_PUBLISHABLE_KEY  sb_publishable_...
-# Only index.html, app.js and config.js are published.
+# Only the built dist/ folder is published.
 name: Deploy board to GitHub Pages
 
 on:
@@ -27,9 +27,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # GitHub's own actions, pinned to exact commits so a moved tag can't change what runs.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262          # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Build the site with the Supabase settings
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce        # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the secrets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -41,24 +47,28 @@ jobs:
           if [[ ! "$SUPABASE_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]; then
             echo "::error::Secret SUPABASE_PUBLISHABLE_KEY is missing or is not an sb_publishable_ key"; exit 1
           fi
-          mkdir _site
-          cp app.js _site/
-          # index.html: the page may only connect to this exact Supabase project (CSP).
-          # config.js: the URL and publishable key the page calls it with.
-          for f in index.html config.js; do
-            sed -e "s#__SUPABASE_URL__#${SUPABASE_URL}#g" \
-                -e "s#__SUPABASE_PUBLISHABLE_KEY__#${SUPABASE_PUBLISHABLE_KEY}#g" "$f" > "_site/$f"
-          done
-          if grep -q "__SUPABASE_" _site/index.html _site/config.js; then
-            echo "::error::placeholders left in the built files"; exit 1
-          fi
-          ls -la _site
 
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b    # v5.0.0
+      # Exact versions from package-lock.json; install scripts of packages are not run.
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
+      - name: Type-check and build
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          REQUIRE_SUPABASE: '1'   # fail instead of building a disconnected demo site
+        run: |
+          set -euo pipefail
+          npm run build
+          if grep -rq "__SUPABASE_" dist; then echo "::error::placeholders left in the built files"; exit 1; fi
+          if grep -rqE "sb_secret_[A-Za-z0-9_-]{8,}" dist; then echo "::error::a secret key ended up in the build"; exit 1; fi
+          ls -laR dist
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d    # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
-          path: _site
+          path: dist
 
       - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e     # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346     # v5.0.1

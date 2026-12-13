@@ -76,6 +76,32 @@ ok('other person can still add technology', (await put('t/b21', { n: 'T21', o: 2
 ok('sprint length 10 refused', /bad value/.test(await put('m', { n: 1, l: 10, s: '2026-12-12' })));
 ok('sprint saved', (await put('m', { n: 1, l: 14, s: '2026-12-12' })) === null);
 
+// goals, probes, library skill ids
+const get = async path => (await one(`select data from public.board_sync($1, 0) where path = $2`, [tok, path]))?.data;
+ok('card with library skill id and goal link saved', (await put('c/k1', { t: 'x', o: 1, k: 'w-top10', gl: 'g1' })) === null
+  && JSON.stringify(await get('c/k1')) === '{"k":"w-top10","o":1,"t":"x","gl":"g1"}', JSON.stringify(await get('c/k1')));
+ok('card skill id with spaces refused', /bad value/.test(await put('c/k2', { t: 'x', o: 1, k: 'w top10' })));
+ok('card goal link with odd characters refused', /bad value/.test(await put('c/k2', { t: 'x', o: 1, gl: 'g/1' })));
+ok('valid goal saved, duplicate skills merged', (await put('g/g1', { t: 'Harden SSH', o: 3, w: 'Key-only login', k: ['s-ssh', 's-ssh', 's-f2b'], u: '2026-12-31', junk: 1 })) === null
+  && JSON.stringify(await get('g/g1')) === '{"k":["s-ssh","s-f2b"],"o":3,"t":"Harden SSH","u":"2026-12-31","w":"Key-only login"}', JSON.stringify(await get('g/g1')));
+ok('goal without owner refused', /unknown member/.test(await put('g/g2', { t: 'x' })));
+ok('goal with 7 skills refused', /up to 6/.test(await put('g/g2', { t: 'x', o: 1, k: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] })));
+ok('goal skill that is not a library id refused', /bad value/.test(await put('g/g2', { t: 'x', o: 1, k: ['<b>'] })));
+ok('goal in proof without proof refused', /proof/.test(await put('g/g2', { t: 'x', o: 1, s: 1 })));
+ok('goal done verified by owner refused', /teammate/.test(await put('g/g2', { t: 'x', o: 1, s: 2, p: 'link', v: 1 })));
+ok('goal done verified by teammate accepted', (await put('g/g2', { t: 'x', o: 1, s: 2, p: 'link', v: 2, d: '2026-12-13' })) === null);
+ok('dropped goal needs no proof, done date dropped', (await put('g/g3', { t: 'x', o: 1, s: 3, d: '2026-12-13' })) === null
+  && JSON.stringify(await get('g/g3')) === '{"o":1,"s":3,"t":"x"}', JSON.stringify(await get('g/g3')));
+ok('goal status 4 refused', /bad value/.test(await put('g/g4', { t: 'x', o: 1, s: 4 })));
+ok('valid probe saved', (await put('q/q1', { t: 'Which pentest cert fits a developer?', o: 1, h: 3, k: ['o-method'] })) === null);
+ok('probe question over 150 refused', /too long/.test(await put('q/q2', { t: 'x'.repeat(151), o: 1 })));
+ok('probe time box over 40 hours refused', /bad value/.test(await put('q/q2', { t: 'x', o: 1, h: 41 })));
+ok('closed probe without finding refused', /finding/.test(await put('q/q2', { t: 'x', o: 1, s: 1, r: 1 })));
+ok('closed probe without outcome refused', /finding/.test(await put('q/q2', { t: 'x', o: 1, s: 1, f: 'learned' })));
+ok('closed probe saved', (await put('q/q2', { t: 'x', o: 1, s: 1, f: 'learned', r: 3, d: '2026-12-13' })) === null);
+ok('open probe drops outcome and date', (await put('q/q3', { t: 'x', o: 2, r: 2, d: '2026-12-13' })) === null
+  && JSON.stringify(await get('q/q3')) === '{"o":2,"t":"x"}', JSON.stringify(await get('q/q3')));
+
 const rev0 = Number((await one(`select max(rev) r from public.board_sync($1, 0)`, [tok])).r);
 ok('batch with one bad item rejected', /too long/.test(await saveMany([['c/m1', { t: 'ok', o: 1 }], ['c/m2', { t: 'x'.repeat(200), o: 1 }]])));
 ok('...and nothing from it saved', (await db.query(`select * from public.board_sync($1, $2)`, [tok, rev0])).rows.length === 0);
@@ -85,6 +111,7 @@ ok('delta after delete holds only the deletion marker', delta.length === 1 && de
 ok('full sync leaves deleted items out', !(await db.query(`select path from public.board_sync($1, 0)`, [tok])).rows.some(r => r.path === 'c/a1'));
 ok('deleting sprint settings refused', /bad path/.test(await del('m')));
 ok('sprint settings cannot be deleted', (await db.query(`select path from public.board_sync($1, 0) where path = 'm'`, [tok])).rows.length === 1);
+ok('goal and probe can be deleted', (await saveMany([['g/g3', null], ['q/q3', null]])) === null && !(await get('g/g3')) && !(await get('q/q3')));
 
 ok('batch of 51 refused', /bad value/.test(await saveMany(Array(51).fill(['c/z', { t: 'x', o: 1 }]))));
 ok('batch of 50 accepted', (await saveMany(Array.from({ length: 50 }, (_, i) => ['c/z' + i, { t: 'x', o: 1 }]))) === null);

@@ -4,13 +4,19 @@ Private, text-only kanban for a fixed team of three studying cybersecurity:
 Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for features and setup.
 
 ## Architecture
-- Static site: `index.html` (markup + CSS), `app.js` (all logic), `config.js` (placeholders
-  `__SUPABASE_URL__`, `__SUPABASE_PUBLISHABLE_KEY__`). No dependencies, no backend of our own.
-- Real values: GitHub repository secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, filled in by
-  `.github/workflows/pages.yml`, run manually by the owner (workflow_dispatch, main only; pushes
-  never deploy, keep it that way; GitHub Pages, source = GitHub Actions); locally
-  from `.env` (gitignored) by `node dev-server.js` on http://localhost:8080. Never read `.env`;
-  to test it, run code that prints only pass/fail, never the values.
+- React 19 + TypeScript + Vite, React Flow (`@xyflow/react`) for the map. No backend of our own.
+  - `src/model/`: types, constants (`NAMES`, `LIM`, `MAX`), codec (compact encode/decode and the
+    legacy skill-id mapping), progress (derived XP and skill states), text helpers.
+  - `src/data/store.ts`: replica and sync engine (`useSyncExternalStore`); `seed.ts`: starter content.
+  - `src/library/`: `skills.ts` (55 skills, our own text, links only) and `paths.ts` (per-person routes).
+  - `src/ui/`: dialogs, skill drawer, shared controls. `src/views/`: Board, Goals, MapView (lazy), Skills, Stack, Retro.
+- The Supabase URL and publishable key come only from env `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`,
+  compiled in by `vite.config.ts` (`__BOARD_URL__`, `__BOARD_KEY__`; it also fills the CSP placeholder
+  `__SUPABASE_URL__` in index.html). Online: GitHub repository secrets, used by `.github/workflows/pages.yml`,
+  run manually by the owner (workflow_dispatch, main only; pushes never deploy, keep it that way; GitHub
+  Pages, source = GitHub Actions; `REQUIRE_SUPABASE=1`). Locally: `.env` (gitignored) and `npm run dev` on
+  http://127.0.0.1:8080; no `.env` means demo mode. Never read `.env`; to test it, run code that prints
+  only pass/fail, never the values.
 - Database: Supabase (free plan). The page calls four Postgres functions through Supabase's
   auto-generated REST layer (PostgREST): `POST /rest/v1/rpc/<name>` with JSON keys = parameter names.
   - `board_login(p_pw, p_remember)` → 48-hex session token or null
@@ -19,17 +25,19 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   - `board_save(p_tok, p_items)` → items `[[path, record|null], ...]`, max 50, all or nothing; null deletes
 - Tables and helpers live in private schema `board` (not exposed to the API): `secret` (bcrypt
   hash + wrong-guess counter), `sessions` (SHA-256 of tokens), `docs` (path → compact JSON, rev, saved_at).
-- Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql`
-  patched the live database; `health.sql` is a read-only health check.
+- Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql` and
+  `8-goals-and-probes.sql` patched the live database; `health.sql` is a read-only health check.
 
-## Data model (compact keys, defaults omitted; client derives XP, levels, trees)
-Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `t/<id>` technology, `r/<id>` retro note.
-The key meanings are commented next to each check in `sql/2-checks.sql` (`board.clean`) and in
-`ENC`/`DEC` in `app.js`. Limits in `LIM` (app.js) must match `board.clean`.
+## Data model (compact keys, defaults omitted; the client derives XP, levels, skill states)
+Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `g/<id>` goal, `q/<id>` probe, `t/<id>` technology,
+`r/<id>` retro note. Key meanings are commented next to each check in `sql/2-checks.sql` (`board.clean`)
+and in `src/model/codec.ts`. Limits in `LIM`/`MAX` (constants.ts) must match `board.clean`. Skill ids
+match `^[a-z0-9-]{1,40}$`; old node ids (net, linux, ...) are mapped in `LEGACY` (codec.ts).
 
 ## Rules
 - Never put a `service_role` / `sb_secret_` key, the database password or the board password in
-  any file. Committed `config.js` keeps its placeholders; never commit real values.
+  any file. Committed `index.html` keeps its `__SUPABASE_URL__` placeholder and real values come
+  only from env at build time; never commit real values. The build refuses `sb_secret_` keys.
 - Don't commit, push or create GitHub/Supabase resources without the owner's OK.
 - Supabase blocks web-originated `UPDATE`/`DELETE` without a `WHERE` (pg_safeupdate), even inside
   security definer functions. Every update/delete needs a where clause, also on one-row tables.
@@ -41,12 +49,14 @@ The key meanings are commented next to each check in `sql/2-checks.sql` (`board.
   files in `sql/`, and update the phase files too so a fresh install matches.
 
 ## Testing
-- `cd tests && npm install && npm test` (needs the local sql/ folder; skips without it).
+- `npm install`, then `npm test` (needs the local sql/ folder and Chrome; skips without them).
+  `npm run build` type-checks and builds.
 - `tests/db.test.mjs`: PGlite (Postgres in WASM with pgcrypto) loads phases 1-5 and checks
   every rule, plus a source check that every update/delete has a where (PGlite lacks
   pg_safeupdate, so also probe the live API: wrong password must return 200 null).
-- `tests/e2e.test.mjs`: headless Chrome runs the real page (only its address check and
-  placeholders patched) against a local PostgREST-like server backed by PGlite; the checks
-  run inside the page from `tests/e2e/browser-checks.js`.
+- `tests/e2e.test.mjs`: builds the real app with `vite build --mode e2e` (the only mode that accepts
+  http://127.0.0.1 as the Supabase URL) and runs it in headless Chrome against a local PostgREST-like
+  server backed by PGlite; the checks run inside the page from `tests/e2e/browser-checks.js`. React owns
+  the inputs: set values with the native setter plus an input/change event, and wait after clicks.
 - Live smoke test without the password: `board_sync` with a fake token → 400 "bad session";
   reading `board` tables via REST → "Invalid schema: board".

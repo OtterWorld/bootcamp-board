@@ -1,0 +1,27 @@
+{
+  "name": "bootcamp-board",
+  "private": true,
+  "type": "module",
+  "description": "Private study board for a fixed team of three (React + TypeScript, Supabase).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "npm run test:db && npm run test:e2e",
+    "test:db": "node tests/db.test.mjs",
+    "test:e2e": "node tests/e2e.test.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}
