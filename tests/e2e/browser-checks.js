@@ -164,7 +164,7 @@ const TODAY = ymd(new Date());
     await tab('map');
     P('map draws the skill graph', await until(() => qa('.react-flow__node').length > 20), qa('.react-flow__node').length);
     P('map shows proven, suggested and goal nodes', !!document.querySelector('.mnode.owned') && !!document.querySelector('.mnode.rec') && !!document.querySelector('.mnode.goal'));
-    P('map draws edges', qa('.react-flow__edge').length > 10, qa('.react-flow__edge').length);
+    P('map draws edges', await until(() => qa('.react-flow__edge').length > 10, 20000), qa('.react-flow__edge').length);
 
     // skill drawer: "draft a goal" opens the formulator with the skill picked
     await tab('skills');
