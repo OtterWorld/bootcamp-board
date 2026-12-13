@@ -27,6 +27,12 @@ await db.exec(sql);  ok('script runs', true);
   ok('second run stops at already exists', /already exists/.test(e2 || ''), e2); }
 ok('short password refused', /12 to 200/.test(await err(`select board.set_password('short')`)));
 await db.query(`select board.set_password('correct horse battery staple')`);
+// Fix 10 on top of an installed database: it is safe to run again and keeps the web grants.
+{ const fix10 = path.join(SQL_DIR, '10-tune-sync.sql');
+  let e10 = null; try { await db.exec(readFileSync(fix10, 'utf8')); } catch (e) { e10 = e.message; }
+  const r = await one(`select exists (select 1 from pg_indexes where schemaname = 'board' and indexname = 'docs_rev') ix,
+                              has_function_privilege('anon', 'public.board_save(text, jsonb)', 'execute') g`);
+  ok('fix 10 runs on an installed database, index in place, grants kept', !e10 && r.ix && r.g, e10 || JSON.stringify(r)); }
 const fns = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map(r => r.proname);
 ok('public schema holds only the four web functions', JSON.stringify(fns) === JSON.stringify(['board_login','board_logout','board_save','board_sync']), fns.join(','));
 
@@ -42,6 +48,16 @@ ok('wrong password gives no token', (await one(`select public.board_login('wrong
 const tok = (await one(`select public.board_login('correct horse battery staple', true) t`)).t;
 ok('right password gives 48-hex token', /^[0-9a-f]{48}$/.test(tok));
 ok('fake token refused', /bad session/.test(await err(`select * from public.board_sync($1, 0)`, ['f'.repeat(48)])));
+ok('missing token refused', /bad session/.test(await err(`select * from public.board_sync(null, 0)`)));
+{ // a fresh "keep me signed in" session is checked without writing to it (same row version)
+  await db.exec('reset role');
+  const before = (await one(`select xmin::text x, expires::text e from board.sessions`));
+  await db.exec('set role anon');
+  await db.query(`select * from public.board_sync($1, 0)`, [tok]); await db.query(`select * from public.board_sync($1, 5)`, [tok]);
+  await db.exec('reset role');
+  const after = (await one(`select xmin::text x, expires::text e from board.sessions`));
+  await db.exec('set role anon');
+  ok('checking a fresh session writes nothing', before.x === after.x && before.e === after.e, JSON.stringify([before, after])); }
 
 const saveMany = items => err(`select public.board_save($1, $2::jsonb)`, [tok, JSON.stringify(items)]);
 const put = (path, data) => saveMany([[path, data]]);
@@ -147,6 +163,23 @@ await db.exec('reset role');
 const nm = (await db.query('select count(*)::int n from board.docs where data is null')).rows[0].n;
 await db.exec('set role anon');
 ok('at most 3000 deletion markers kept', nm === 3000, nm);
+// the 3000-item limit, counted once per save and kept up to date inside a batch
+{ await db.exec('reset role');
+  const live0 = (await one('select count(*)::int n from board.docs where data is not null')).n;
+  await db.exec('set role anon');
+  let need = 2999 - live0, b = 0;
+  while (need > 0) {
+    const n = Math.min(50, need);
+    await saveMany(Array.from({ length: n }, (_, i) => ['c/f' + b + '_' + i, { t: 'x', o: 1 }])); need -= n; b++;
+  }
+  const liveNow = async () => { await db.exec('reset role'); const n = (await one('select count(*)::int n from board.docs where data is not null')).n; await db.exec('set role anon'); return n; };
+  ok('board filled to 2999 items', (await liveNow()) === 2999, await liveNow());
+  ok('two new items over the limit: whole batch refused', /board is full/.test(await saveMany([['c/full1', { t: 'x', o: 1 }], ['c/full2', { t: 'x', o: 1 }]])) && (await liveNow()) === 2999);
+  ok('item number 3000 accepted', (await put('c/full1', { t: 'x', o: 1 })) === null && (await liveNow()) === 3000);
+  ok('a full board still accepts changes to existing items', (await put('c/full1', { t: 'changed', o: 1 })) === null);
+  ok('a full board refuses a new item', /board is full/.test(await put('c/full2', { t: 'x', o: 1 })));
+  ok('delete and add in one batch fits', (await saveMany([['c/full1', null], ['c/full2', { t: 'x', o: 1 }]])) === null && (await liveNow()) === 3000);
+  ok('deleting twice in one batch counts once', (await saveMany([['c/full2', null], ['c/full2', null], ['c/full3', { t: 'x', o: 1 }]])) === null && (await liveNow()) === 3000); }
 // sliding renewal
 const tokShort = (await one(`select public.board_login('correct horse battery staple', false) t`)).t;
 await db.exec('reset role');

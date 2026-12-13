@@ -34,6 +34,9 @@ Learning stack tab, Retro tab, member cards above the tabs.
 
 ## 7. Persistence
 Every change is one save; other devices pick it up within 4–30 seconds (delta sync).
+Polling stays cheap (fix 10): "what changed after revision N?" uses an index on `docs.rev`,
+checking a session is a read (a "keep me signed in" session is renewed at most once a day),
+and a save counts the board's items once, not once per item.
 
 ## 8. Acceptance
 Covered by `tests/db.test.mjs` (server rules) and `tests/e2e/browser-checks.js` (flows).
