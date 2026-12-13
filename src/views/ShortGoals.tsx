@@ -113,8 +113,12 @@ function GoalPanel({ g }: { g: Goal }) {
 }
 
 // ---------- Drafts: the formulator, or the goal builder (spec/short-goals/motivation.md) ----------
-/** Drafts made with blocks open in the builder; so does a new empty draft of someone who builds with blocks. */
-const isBuilt = (g: Goal) => g.blocks.length > 0 || (buildsWithBlocks(g.owner) && !g.title);
+/** An untitled draft fits the builder when its person builds with blocks and it has no skill yet,
+ *  or one skill that has blocks. A typed title (from a probe) or another skill means the typed form. */
+const fitsBuilder = (g: Goal) => buildsWithBlocks(g.owner) && !g.title
+  && (!g.skills.length || (g.skills.length === 1 && !!blockSet(g.owner, g.skills[0]!)));
+/** Drafts made with blocks open in the builder; so does a new draft that fits it. */
+const isBuilt = (g: Goal) => g.blocks.length > 0 || fitsBuilder(g);
 // The last draft request handled. Kept outside the component so a remount (tab switch) does not replay it.
 let handledRequest = 0;
 
@@ -123,41 +127,50 @@ function Formulator({ pid }: { pid: PersonId }) {
   const drafts = [...b.goals.values()].filter(g => g.owner === pid && g.status === 'draft');
   const [current, setCurrent] = useState<Goal | null>(null);
   const [gen, setGen] = useState(0);   // bumped by "Load latest" so the form starts again from the stored draft
+  // Set by "Type it myself": this draft opens in the typed form even though it has blocks or no title.
+  // `unsaved`: the builder handed over changes it had not saved yet, so the typed form saves them.
+  const [typed, setTyped] = useState<{ unsaved: boolean } | null>(null);
+  const open = (g: Goal | null) => { setCurrent(g); setTyped(null); };
 
   // A new draft. For someone who builds with blocks it opens the builder, with the skill already
   // picked when it has blocks; a typed title (from a probe) or another skill opens the typed form.
   const fresh = (init: Partial<Goal> = {}): Goal => {
     const d: Goal = { ...newDraft(uid('g'), pid, b.meta.num, init.skills ?? []), ...init, owner: pid, status: 'draft' };
     const k = d.skills[0];
-    if (buildsWithBlocks(pid) && !d.title && (!k || (d.skills.length === 1 && blockSet(pid, k)))) {
-      return k ? { ...d, blocks: [k], title: skillName(k) } : { ...d, blocks: [] };
-    }
+    if (fitsBuilder(d)) return k ? { ...d, blocks: [k], title: skillName(k) } : { ...d, blocks: [] };
     return { ...d, due: d.due || addDays(today(), PATHS[pid].days) };
   };
   // A request from elsewhere (skill drawer, probe, member card) opens a new draft.
   useEffect(() => {
     if (!draftRequest || draftRequest.at <= handledRequest || draftRequest.owner !== pid) return;
     handledRequest = draftRequest.at;
-    setCurrent(fresh(draftRequest.init));
+    open(fresh(draftRequest.init));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftRequest, pid, b.meta.num]);
   // Switching person closes a draft of someone else.
   useEffect(() => { setCurrent(c => (c && c.owner !== pid ? null : c)); }, [pid]);
 
-  const start = () => setCurrent(fresh());
+  const start = () => open(fresh());
   const reload = (id: string) => { const g = b.goals.get(id); if (g) { setCurrent(g); setGen(n => n + 1); } };
+  // "Type it myself" (spec/short-goals/motivation.md §12): the picks so far become the typed form's
+  // starting text; its next save drops the picks. An empty draft gets the person's time box.
+  const toTyped = (g: Goal, unsaved: boolean) => {
+    setTyped({ unsaved });
+    setCurrent({ ...g, blocks: [], due: g.due || addDays(today(), PATHS[pid].days) });
+    setGen(n => n + 1);
+  };
   return (
     <div className="panel" id="formulator">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
         <div className="row" id="draftList">
-          {drafts.map(d => <button key={d.id} className="chip" data-draft={d.id} aria-pressed={current?.id === d.id} onClick={() => setCurrent(d)}>{d.title}</button>)}
+          {drafts.map(d => <button key={d.id} className="chip" data-draft={d.id} aria-pressed={current?.id === d.id} onClick={() => open(d)}>{d.title}</button>)}
           {!drafts.length && !current && <span className="small">{t('sg.noDrafts')}</span>}
         </div>
         <button className="btn-sm pri" id="newDraft" onClick={start}>{t('sg.newDraft')}</button>
       </div>
-      {current && (isBuilt(current)
-        ? <GoalBuilder key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)} onReload={() => reload(current.id)} />
-        : <DraftForm key={current.id + ':' + gen} initial={current} onDone={() => setCurrent(null)} isSaved={b.goals.has(current.id)} onReload={() => reload(current.id)} />)}
+      {current && (isBuilt(current) && !typed
+        ? <GoalBuilder key={current.id + ':' + gen} initial={current} onDone={() => open(null)} isSaved={b.goals.has(current.id)} onReload={() => reload(current.id)} onTyped={toTyped} />
+        : <DraftForm key={current.id + ':' + gen} initial={current} onDone={() => open(null)} isSaved={b.goals.has(current.id) && !typed?.unsaved} onReload={() => reload(current.id)} />)}
       {!current && <p className="small" style={{ margin: 0 }}>{t(buildsWithBlocks(pid) ? 'gb.intro' : 'sg.formulateHint')}</p>}
     </div>
   );

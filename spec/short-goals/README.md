@@ -88,8 +88,9 @@ filter, then "I am"). Three sections:
    what you want to be able to do (skill chips from the person's route, optional) → goal →
    done when → measure (optional) → time box (3, 5, 7, 10 or 14 days) → up to 5 steps →
    live formulation checks → *Start goal* or *Discard draft*. No templates are filled in for you.
-   A person with written blocks (Baksas and Arch) gets the **goal builder** here
+   A person with written blocks (all three now) gets the **goal builder** here
    instead: picks in a fixed corridor and a small mind map, no typing ([motivation.md](motivation.md)).
+   **Type it myself** under the builder opens this typed form for the same draft.
 3. **Record**: the measures from §5 and the finished goals (done and dropped) with their
    final measure and whether they finished on time.
 
@@ -116,7 +117,7 @@ Probes have their own **Probes** tab; a probe closed as "make it a goal" opens a
   baseline and target; health and verifier are dropped where they don't apply; status 5 is refused.
 
 ## 9. Later
-- **Goal builder (motivation in blocks)**: see [motivation.md](motivation.md) (v1 built for Baksas and for Arch, with a fun check).
+- **Goal builder (motivation in blocks)**: see [motivation.md](motivation.md) (v1 built for Baksas, for Arch with a fun check, and for Momon).
 - History of check-ins (today only the last one is kept).
 - Weekly review screen for the whole team.
 - Reminders outside the board (email, chat).

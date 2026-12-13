@@ -1,7 +1,7 @@
 # Short goals: the goal builder (motivation in blocks)
 
-Status: v1 built for Baksas (fix 12) and Arch (fix 13, §11). Extends [README.md](README.md):
-same goal record, new keys `bl` and `fn`. Momon keeps the typed formulator until those blocks are written.
+Status: v1 built for Baksas (fix 12), Arch (fix 13, §11) and Momon (§12, no database
+change). Extends [README.md](README.md): same goal record, new keys `bl` and `fn`.
 
 ## 1. Purpose
 Nobody starts with a clear goal. The board should not wait for a person to type one; it should
@@ -42,7 +42,7 @@ show; audit blocks name the control in both frameworks.
 | Blocks per level | 1–2 |
 | Skills offered | The next 3 on the route (not done, prerequisites met), plus "show whole route" |
 | Skills per goal | One |
-| Momon and Arch | Keep the typed formulator until their blocks exist (Arch: §11) |
+| Momon and Arch | Keep the typed formulator until their blocks exist (since built: Arch §11, Momon §12) |
 | Route | Windows and Wireshark move to the end of Baksas's route |
 
 ## 4. Data
@@ -150,7 +150,8 @@ pass by construction (skill, done-when, measure, time box).
 - Other ways in: *New draft*, the empty-board button and the member card open the builder; the
   skill drawer opens it with the skill already picked when that skill has blocks (otherwise the
   typed form); a probe closed as "make it a goal" opens the typed form, since it brings a title.
-- Momon sees the typed formulator, unchanged (Arch: §11).
+- Arch and Momon got their builders later (§11, §12); **Type it myself** (§12) keeps the typed
+  form one click away for everyone.
 - Every visible text is in `en.json` / `ru.json`; block texts in `ru.library.json`.
 
 **Skills route**: Baksas's route ends with Wireshark, then Windows.
@@ -175,7 +176,7 @@ Library (unit, `tests/i18n.test.mjs`):
    has its Russian texts with the same placeholders.
 
 Browser:
-4. Baksas's short-goals tab shows the builder; Momon's shows the typed formulator (Arch: 14).
+4. Baksas's short-goals tab shows the builder (Arch: 14, Momon: 20).
 5. Level ① offers at most 3 skills, in route order, none done, prerequisites met.
 6. Levels open in order; *Start goal* stays disabled until the core is picked.
 7. Each pick is on the server (`k`, `bl`, `t`, `w`, measure, due, step) without pressing Save;
@@ -187,7 +188,6 @@ Browser:
 11. After switching to Russian, the corridor, blocks and line are in Russian.
 
 ## 10. Later
-- Block sets for Momon (AppSec, pentest).
 - "Write it myself": free text inside the builder for any level.
 - More leads-to kinds: customer questionnaire answer, career step.
 - The outside view from the first draft: after proof, how the industry does this, its limits,
@@ -281,4 +281,85 @@ Browser:
 16. A done goal of Arch's shows the three fun buttons on Arch's device, not on another
     member's; pressing one stores `fn` and shows the tag; the builder then says "You liked: …".
 17. Arch's route: the CTF comes right after the shell.
+
+## 12. Momon (p1): built, no database change
+Momon is a senior full-stack developer (about 7 years) who wants security to pay off in four
+ways: as the security champion at work, toward an AppSec role, on a pentest side track, and in
+interviews. AppSec skills end in a code change, pentest skills in a lab result.
+
+### Decisions (with Momon, 2026-12-13)
+| Question | Decision |
+|---|---|
+| Where it pays off | All four: security champion at work, a move into AppSec, a pentest side track, security in interviews |
+| Leads to | Four kinds: **Safer at work**, **AppSec portfolio**, **Pentest track**, **Interview story**. Each skill gets the best 2 (1–2 per level stays); every kind shows up somewhere on the route |
+| Skills offered | The next 3 on the route, plus "Show the whole route" (like Baksas) |
+| Proof form | A merged change for AppSec skills, a lab result for pentest skills |
+| With the proof | Code: "Merged in a pull request."; lab: "Plus a half-page write-up." |
+| Work code | Kept simple for now: proofs say "one repo" and count things; no work repo, service or finding names on the board (the board rule) |
+| Size | 7 or 10 days for every skill |
+| Centre sentence | An interview line, like Baksas: "{lead}: {proof}. Shipped in {n} days." after a code proof, "… Written up in {n} days." after a lab proof |
+| Fun check | No |
+| Route | Unchanged: AppSec first, then the pentest crash course, then the deeper topics |
+| Typed form | Kept for everyone: a **Type it myself** link in the builder opens the typed formulator |
+| Tone | As in the worked example below |
+
+### Builder style (all three)
+| | Momon (p1) | Arch (p2) | Baksas (p3) |
+|---|---|---|---|
+| Skills offered | next 3 | next 1 | next 3 |
+| Leads-to kinds | work, role, pentest, interview | explain | bots, audit |
+| Centre sentence | interview line | "Now I can …" | interview line |
+| With the proof | per proof: pull request (code) or write-up (lab) | show to a teammate | write-up |
+| Fun check | no | yes | no |
+
+What comes with a proof is the person's default unless the proof names its own (`with` on the
+proof). The time at the end of the centre sentence follows it: "Shipped in {n} days." after a
+pull request, "Written up in {n} days." after a write-up, "Done in {n} days." after a show.
+
+### Data
+No new key and no database change: lead kinds and styles live only in the page
+(`src/library/blocks.ts`, `STYLE`); goals keep `bl` as before.
+
+### Reference block set (Momon, the first three skills, and the worked example)
+| Skill | Leads to (best 2) | Proof | First step |
+|---|---|---|---|
+| Threat modeling | **Interview story:** threat-model a service live, from trust boundaries to owners. **Safer at work:** threats in one service found before they ship | threats with an owner {a} → {b}, the diagram in the repo docs (pull request) | Draw the data flow of one service with its trust boundaries |
+| OWASP Top 10 | **Interview story:** every Top 10 risk mapped to code I know. **AppSec portfolio:** a Top 10 cheat sheet for my stack | Top 10 categories mapped to my stack {a} → {b} (pull request) | Read A01 and find one example in code you know |
+| Intercepting proxy | **Pentest track:** intercept, change and replay any request. **AppSec portfolio:** a proxy set up for testing my own apps | Juice Shop challenges solved through the proxy {a} → {b} (write-up) | Run Juice Shop locally and send the browser through Burp or ZAP |
+| Secret scanning (worked example) | **Safer at work:** leaked keys never reach main: gitleaks blocks them in CI. **AppSec portfolio:** a secret-scanning gate set up end to end, ready to demo | gitleaks findings in one repo's history {a} → {b}, with a gitleaks gate in CI (pull request) | Run gitleaks on one repo's full history |
+
+Example centre: "Leaked keys can't reach main in my repos: gitleaks findings in the history went
+from 3 to 0. Shipped in 7 days."
+
+Lab counts (PortSwigger labs, Juice Shop challenges) are checked against the sites before they
+are written; the slots only suggest numbers, Momon can change them.
+
+### Screens
+- Momon's short-goals tab shows the builder, like Baksas's, with the next three skills.
+- A proof block ends with its own note: "Merged in a pull request." or "Plus a half-page
+  write-up." (The note is shown as written, without a leading "+".)
+- **Type it myself** (all three people), under the builder: opens the typed formulator for the
+  same draft. What is picked so far becomes the typed form's starting text (title, done-when,
+  measure, due, step); the next save of the typed form drops `bl`, so the draft opens in the
+  typed form from then on. A new empty draft gets the person's default time box.
+
+### Persistence
+- No SQL. The switch to the typed form carries the draft's current version, so the typed form's
+  first save does not collide with the builder's last one (spec/sync).
+
+### Acceptance
+Library:
+18. Every route skill of Momon has a block set as in acceptance 3, with leads of the four kinds
+    only (every kind used on the route), the time boxes 7 and 10, and each proof ending in a pull
+    request or a write-up. One exception: the pentest report's proof is itself the write-up, so it
+    ends "Shown to a teammate in 5 minutes." and its centre "Done in {n} days."
+
+Browser:
+19. Momon's tab shows the builder with the next three route skills; typed drafts made before
+    still open in the typed form.
+20. A code proof: the done-when ends "Merged in a pull request." and the centre "Shipped in
+    {n} days."; a lab proof: "Plus a half-page write-up." and "Written up in {n} days."
+21. No "Did you enjoy it?" on Momon's done goals.
+22. **Type it myself** opens the typed form with the picks as text; editing it saves the draft
+    without `bl` and without a conflict; on a new empty draft it opens an empty typed form.
 

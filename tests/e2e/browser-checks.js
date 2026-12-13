@@ -45,8 +45,11 @@ const TODAY = ymd(new Date());
     P('Short goals is the default tab', document.querySelector('[data-tab="goals"]').getAttribute('aria-selected') === 'true' && qa('[role=tab]')[0].dataset.tab === 'goals');
     P('empty board offers a goal per person, no starter board', await until(() => qa('#emptyBox [data-build]').length === 3) && !$('seedBtn'));
 
-    // formulate a draft
+    // formulate a draft: Momon builds with blocks too, and "Type it myself" opens the typed form
     document.querySelector('[data-build="p1"]').click();
+    P('Momon gets the goal builder with the next three skills', await until(() => $('builder') && $('builder').textContent.includes('Momon'))
+      && JSON.stringify(qa('#builder [data-bskill]').map(x => x.dataset.bskill)) === '["w-tm","w-top10","w-proxy"]', qa('#builder [data-bskill]').map(x => x.dataset.bskill).join());
+    $('gbTyped').click();
     P('formulator opens a draft for Momon', await until(() => $('draftForm') && $('draftForm').textContent.includes('Momon')));
     P('Start is disabled while the draft has no name', $('startGoal').disabled && document.querySelector('[data-check="named"]').classList.contains('need'));
     P('nothing is saved before there is a name', (await rows()).every(r => !r.path.startsWith('g/')));
@@ -148,7 +151,7 @@ const TODAY = ymd(new Date());
     P('server stored the verified goal, health dropped', g3.data.s === 2 && g3.data.v === 2 && g3.data.d === TODAY && !('hl' in g3.data), JSON.stringify(g3.data));
 
     // discard a draft: it is deleted on the server
-    $('newDraft').click(); await until(() => $('dTitle'));
+    $('newDraft').click(); await until(() => $('gbTyped')); $('gbTyped').click(); await until(() => $('dTitle'));
     setv($('dTitle'), 'Scrap this idea');
     await until(() => $('draftState').textContent === 'Draft saved' && synced());
     all = await rows();
@@ -168,16 +171,25 @@ const TODAY = ymd(new Date());
     P('map shows proven, suggested and goal nodes', !!document.querySelector('.mnode.owned') && !!document.querySelector('.mnode.rec') && !!document.querySelector('.mnode.goal'));
     P('map draws edges', await until(() => qa('.react-flow__edge').length > 10, 20000), qa('.react-flow__edge').length);
 
-    // skill drawer: "draft a goal" opens the formulator with the skill picked
+    // skill drawer: "draft a goal" opens the formulator with the skill picked (a skill off Momon's
+    // route has no blocks, so it opens the typed form)
     await tab('skills');
-    document.querySelector('[data-skill="w-proxy"]').click();
+    document.querySelector('[data-skill="s-ssh"]').click();
     P('skill drawer opens', await until(() => $('skillDrawer')));
     const links = qa('#skillDrawer a');
     P('drawer resources are safe https links', links.length >= 2 && links.every(a => a.href.startsWith('https://') && a.rel.includes('noopener') && a.target === '_blank'));
     $('makeGoal').click();
-    P('drawer opens a draft with the skill picked', await until(() => $('draftForm') && document.querySelector('#draftForm [data-pick="w-proxy"][aria-pressed="true"]') && $('dTitle').value === ''));
+    P('drawer opens a draft with the skill picked', await until(() => $('draftForm') && document.querySelector('#draftForm [data-pick="s-ssh"][aria-pressed="true"]') && $('dTitle').value === ''));
     btn('draftForm', 'Close').click();
     P('an unnamed draft closes without saving', await until(() => !$('draftForm')) && (await rows()).filter(r => live(r) && r.path.startsWith('g/')).length === 1);
+    await tab('skills');
+    document.querySelector('[data-skill="w-top10"]').click(); await until(() => $('skillDrawer'));
+    $('makeGoal').click();
+    P('a route skill opens the builder with the skill picked', await until(() => $('builder') && document.querySelector('#builder [data-level="lead"]')
+      && document.querySelector('#builder [data-row="skill"] .gb-sum')?.textContent === 'OWASP Top 10'));
+    await until(() => $('draftState') && $('draftState').textContent === 'Draft saved' && synced());
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    await until(() => !$('builder') && synced());
 
     // member card: a new goal for Baksas opens the goal builder (spec/short-goals/motivation.md)
     document.querySelector('[data-mbuild="p3"]').click();
@@ -267,7 +279,7 @@ const TODAY = ymd(new Date());
       && blk('ph-link').textContent.includes('Explain it to a friend') && !blk('ph-link').querySelector('.ctl'));
     blk('ph-link').click();
     await until(() => lv() === 'proof' && blk('ph-quiz'));
-    P('proofs come with a show to a teammate', blk('ph-quiz').textContent.includes('+ Shown to a teammate in 5 minutes.') && !!blk('ph-spam'));
+    P('proofs come with a show to a teammate', blk('ph-quiz').textContent.includes('Shown to a teammate in 5 minutes.') && !!blk('ph-spam'));
     blk('ph-quiz').click();
     P('the quiz proof opens with 5 → 8', await until(() => $('gbA') && $('gbA').value === '5' && $('gbB').value === '8'));
     $('gbNext').click();
@@ -306,6 +318,51 @@ const TODAY = ymd(new Date());
     await until(() => finA().querySelector('[data-funask]'));
     finA().querySelector('[data-fun="not"]').click();
     P('pressing another answer changes it', await until(() => finA().querySelector('[data-fun="not"][aria-pressed="true"]') && synced()) && (await rows()).find(r => r.path === 'g/' + aid)?.data.fn === 3);
+    document.querySelector('[data-sgp="p3"]').click();
+    await until(() => document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true');
+
+    // Momon builds with blocks in a style of their own (spec/short-goals/motivation.md §12): code
+    // proofs end in a pull request, lab proofs in a write-up; "Type it myself" hands the draft over.
+    setv($('me'), 'p1');
+    document.querySelector('[data-sgp="p1"]').click();
+    await until(() => document.querySelector('[data-sgp="p1"]').getAttribute('aria-pressed') === 'true'); await sleep(100);
+    $('newDraft').click();
+    P('with threat modeling proven, Momon is offered the next three', await until(() => $('builder') && JSON.stringify(qa('#builder [data-bskill]').map(x => x.dataset.bskill)) === '["w-top10","w-proxy","d-secrets"]'),
+      qa('#builder [data-bskill]').map(x => x.dataset.bskill).join());
+    document.querySelector('[data-bskill="d-secrets"]').click();
+    P('leads to: "Safer at work" and "AppSec portfolio"', await until(() => lv() === 'lead' && blk('sec-gate') && blk('sec-demo'))
+      && blk('sec-gate').textContent.includes('Safer at work') && blk('sec-demo').textContent.includes('AppSec portfolio'));
+    blk('sec-gate').click();
+    await until(() => lv() === 'proof' && blk('sec-history'));
+    P('a code proof ends in a pull request', blk('sec-history').textContent.includes('Merged in a pull request.') && !blk('sec-history').textContent.includes('+ '));
+    blk('sec-history').click();
+    await until(() => $('gbNext')); $('gbNext').click();
+    P('Momon sizes: 7 or 10 days', await until(() => lv() === 'size') && JSON.stringify(qa('#builder [data-bsize]').map(x => x.dataset.bsize)) === '["7","10"]');
+    document.querySelector('[data-bsize="7"]').click();
+    P('the interview line ends "Shipped in 7 days."', await until(() => $('gbLine').textContent === "Leaked keys can't reach main in my repos: gitleaks findings in the history went from 3 to 0. Shipped in 7 days."), $('gbLine').textContent);
+    document.querySelector('[data-reopen="skill"]').click(); await until(() => lv() === 'skill');
+    document.querySelector('[data-bskill="w-proxy"]').click();
+    await until(() => lv() === 'lead' && blk('proxy-replay')); blk('proxy-replay').click();
+    await until(() => lv() === 'proof' && blk('proxy-juice')); blk('proxy-juice').click();
+    await until(() => $('gbNext')); $('gbNext').click();
+    P('a lab proof: the line ends "Written up in 7 days."', await until(() => $('gbLine').textContent.endsWith('went from 0 to 3. Written up in 7 days.')), $('gbLine').textContent);
+    await savedB();
+    const md = (await rows()).find(r => live(r) && r.path.startsWith('g/') && r.data.o === 1 && r.data.s === 4);
+    P("server: the lab proof's done-when ends with the write-up", md && md.data.w.endsWith('Plus a half-page write-up.') && JSON.stringify(md.data.bl) === '["w-proxy","proxy-replay","proxy-juice"]' && md.data.u === plus(7),
+      md && JSON.stringify(md.data));
+    const mid = md ? md.path.slice(2) : '';
+    $('gbTyped').click();
+    P('"Type it myself" opens the typed form with the picks as text', await until(() => $('draftForm') && $('dTitle').value === 'Juice Shop challenges solved through the proxy 0 → 3' && $('dMt').value === '3'),
+      $('dTitle') && $('dTitle').value);
+    setv($('dDoneWhen'), 'Three Juice Shop challenges solved through Burp, with notes');
+    await savedB();
+    const mt = (await rows()).find(r => r.path === 'g/' + mid);
+    P('editing it saves without the picks and without a conflict', $('draftState').textContent === 'Draft saved' && mt && !('bl' in mt.data) && mt.data.w === 'Three Juice Shop challenges solved through Burp, with notes',
+      $('draftState').textContent + ' ' + (mt && JSON.stringify(mt.data)));
+    P("no \"Did you enjoy it?\" on Momon's done goals", !!document.querySelector(`[data-finished="${gid}"]`) && !document.querySelector(`[data-finished="${gid}"] [data-funask]`));
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    await until(() => !$('draftForm') && synced());
+    setv($('me'), 'p2');
     document.querySelector('[data-sgp="p3"]').click();
     await until(() => document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true');
 
@@ -351,7 +408,7 @@ const TODAY = ymd(new Date());
     $('banner').click();
 
     // 13. a draft changed on another device while its form is open
-    $('newDraft').click(); await until(() => $('dTitle'));
+    $('newDraft').click(); await until(() => $('gbTyped')); $('gbTyped').click(); await until(() => $('dTitle'));
     setv($('dTitle'), 'Shared draft');
     await until(() => $('draftState').textContent === 'Draft saved' && synced());
     const sd = (await rows()).find(r => live(r) && r.path.startsWith('g/') && r.data.t === 'Shared draft');

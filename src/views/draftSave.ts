@@ -54,6 +54,13 @@ export function useDraftSave(initial: Goal, isSaved: boolean, draft: Goal, sig: 
   };
   /** Nothing waiting is saved any more (before discarding the draft). */
   const drop = () => { pending.current = null; };
+  /** Hands the draft to another form ("Type it myself"): nothing waiting is saved here; the draft
+   *  carries the version this form built on, so the other form's first save does not collide. */
+  const handOver = (): { goal: Goal; unsaved: boolean } => {
+    const unsaved = pending.current !== null;
+    pending.current = null;
+    return { goal: stamp(draft), unsaved };
+  };
   /** One save makes the goal active and turns its planned steps into backlog cards. */
   const start = async (b: BoardData): Promise<boolean> => {
     pending.current = null;
@@ -69,5 +76,5 @@ export function useDraftSave(initial: Goal, isSaved: boolean, draft: Goal, sig: 
     if (r === 'conflict' || r === 'gone') { paused.current = true; setState(r); }
     return r === 'ok';
   };
-  return { state, keepMine, drop, start };
+  return { state, keepMine, drop, start, handOver };
 }
