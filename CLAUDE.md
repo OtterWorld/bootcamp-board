@@ -6,10 +6,17 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
 ## Architecture
 - React 19 + TypeScript + Vite, React Flow (`@xyflow/react`) for the map. No backend of our own.
   - `src/model/`: types, constants (`NAMES`, `LIM`, `MAX`), codec (compact encode/decode and the
-    legacy skill-id mapping), progress (derived XP and skill states), text helpers.
-  - `src/data/store.ts`: replica and sync engine (`useSyncExternalStore`); `seed.ts`: starter content.
+    legacy skill-id mapping), progress (derived XP and skill states), goals (short-goal rules:
+    formulation checks, pace, record), text helpers.
+  - `src/data/store.ts`: replica and sync engine (`useSyncExternalStore`). No seeding: people
+    formulate their own goals.
   - `src/library/`: `skills.ts` (55 skills, our own text, links only) and `paths.ts` (per-person routes).
-  - `src/ui/`: dialogs, skill drawer, shared controls. `src/views/`: Board, Goals, MapView (lazy), Skills, Stack, Retro.
+  - `src/ui/`: dialogs, skill drawer, shared controls. `src/views/`: ShortGoals (first tab), Board,
+    Probes, MapView (lazy), Skills, Stack, Retro.
+  - `src/i18n/`: `t(key, params)` / `tn(key, n)` (plurals via `Intl.PluralRules`), flat catalogs
+    `en.json` and `ru.json`, plus `ru.library.json` for skill, area and route texts. The
+    language is kept in localStorage `opsLang`.
+- `spec/`: feature specs, one folder per model (`short-goals`, `board`, `skills`, `map`, `i18n`).
 - The Supabase URL and publishable key come only from env `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`,
   compiled in by `vite.config.ts` (`__BOARD_URL__`, `__BOARD_KEY__`; it also fills the CSP placeholder
   `__SUPABASE_URL__` in index.html). Online: GitHub repository secrets, used by `.github/workflows/pages.yml`,
@@ -25,8 +32,8 @@ Momon (p1, owner of this repo), Arch (p2), Baksas (p3). See README.md for featur
   - `board_save(p_tok, p_items)` → items `[[path, record|null], ...]`, max 50, all or nothing; null deletes
 - Tables and helpers live in private schema `board` (not exposed to the API): `secret` (bcrypt
   hash + wrong-guess counter), `sessions` (SHA-256 of tokens), `docs` (path → compact JSON, rev, saved_at).
-- Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql` and
-  `8-goals-and-probes.sql` patched the live database; `health.sql` is a read-only health check.
+- Setup SQL is in `sql/` (gitignored, local only), run by hand in phases 1–6; `7-fix-login.sql`,
+  `8-goals-and-probes.sql` and `9-goal-measures.sql` (run in that order) patched the live database; `health.sql` is a read-only health check.
 
 ## Data model (compact keys, defaults omitted; the client derives XP, levels, skill states)
 Paths: `m` sprint, `p/1-3` member, `c/<id>` card, `g/<id>` goal, `q/<id>` probe, `t/<id>` technology,
@@ -35,6 +42,11 @@ and in `src/model/codec.ts`. Limits in `LIM`/`MAX` (constants.ts) must match `bo
 match `^[a-z0-9-]{1,40}$`; old node ids (net, linux, ...) are mapped in `LEGACY` (codec.ts).
 
 ## Rules
+- Spec first: plan or change a feature in `spec/<model>/README.md` (Purpose, Concepts, Data,
+  Lifecycle, Measures, Screens, Persistence, Acceptance), then build it and keep the two in step.
+- No UI text in components: every visible string is a key in `src/i18n/en.json` and
+  `ru.json` (same keys; Russian plurals need one/few/many/other). Keys stay literal
+  (`t('sg.start')`) or a known prefix plus a value (`t('col.' + k)`) so the i18n test can find them.
 - Never put a `service_role` / `sb_secret_` key, the database password or the board password in
   any file. Committed `index.html` keeps its `__SUPABASE_URL__` placeholder and real values come
   only from env at build time; never commit real values. The build refuses `sb_secret_` keys.
@@ -50,6 +62,8 @@ match `^[a-z0-9-]{1,40}$`; old node ids (net, linux, ...) are mapped in `LEGACY`
 
 ## Testing
 - `npm install`, then `npm test` (needs the local sql/ folder and Chrome; skips without them).
+- `tests/i18n.test.mjs`: every key used in `src/` exists, en/ru key sets and placeholders match,
+  and the Russian library covers every skill, area and route.
   `npm run build` type-checks and builds.
 - `tests/db.test.mjs`: PGlite (Postgres in WASM with pgcrypto) loads phases 1-5 and checks
   every rule, plus a source check that every update/delete has a where (PGlite lacks

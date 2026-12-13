@@ -92,7 +92,21 @@ ok('goal done verified by owner refused', /teammate/.test(await put('g/g2', { t:
 ok('goal done verified by teammate accepted', (await put('g/g2', { t: 'x', o: 1, s: 2, p: 'link', v: 2, d: '2026-12-13' })) === null);
 ok('dropped goal needs no proof, done date dropped', (await put('g/g3', { t: 'x', o: 1, s: 3, d: '2026-12-13' })) === null
   && JSON.stringify(await get('g/g3')) === '{"o":1,"s":3,"t":"x"}', JSON.stringify(await get('g/g3')));
-ok('goal status 4 refused', /bad value/.test(await put('g/g4', { t: 'x', o: 1, s: 4 })));
+// short goals: drafts, steps, measure, check-ins (spec/short-goals)
+ok('draft goal keeps its planned steps (blank ones dropped)', (await put('g/d1', { t: 'Bandit 0-10', o: 2, s: 4, st: ['Level 0', '  ', 'Level 1'], hl: 1 })) === null
+  && JSON.stringify(await get('g/d1')) === '{"o":2,"s":4,"t":"Bandit 0-10","st":["Level 0","Level 1"]}', JSON.stringify(await get('g/d1')));
+ok('active goal drops planned steps', (await put('g/d2', { t: 'x', o: 2, st: ['a'], sd: '2026-12-13', u: '2026-12-20' })) === null
+  && JSON.stringify(await get('g/d2')) === '{"o":2,"t":"x","u":"2026-12-20","sd":"2026-12-13"}', JSON.stringify(await get('g/d2')));
+ok('6 planned steps refused', /up to 5 steps/.test(await put('g/d3', { t: 'x', o: 2, s: 4, st: ['1', '2', '3', '4', '5', '6'] })));
+ok('step over 100 characters refused', /too long/.test(await put('g/d3', { t: 'x', o: 2, s: 4, st: ['x'.repeat(101)] })));
+ok('status 5 refused', /bad value/.test(await put('g/d3', { t: 'x', o: 2, s: 5 })));
+ok('measure without target refused', /baseline/.test(await put('g/d3', { t: 'x', o: 2, ml: 'levels', mb: 0 })));
+ok('measure with equal baseline and target refused', /baseline/.test(await put('g/d3', { t: 'x', o: 2, ml: 'levels', mb: 3, mt: 3 })));
+ok('negative measure value refused', /bad value/.test(await put('g/d3', { t: 'x', o: 2, ml: 'levels', mb: -1, mt: 3 })));
+ok('check-in stored: current value, health, date', (await put('g/d3', { t: 'x', o: 2, ml: 'levels', mb: 0, mt: 10, mc: 4, hl: 1, ck: '2026-12-15' })) === null
+  && JSON.stringify(await get('g/d3')) === '{"o":2,"t":"x","ck":"2026-12-15","hl":1,"mb":0,"mc":4,"ml":"levels","mt":10}', JSON.stringify(await get('g/d3')));
+ok('numbers without a measure label dropped', (await put('g/d4', { t: 'x', o: 2, mb: 1, mt: 2, mc: 1 })) === null && JSON.stringify(await get('g/d4')) === '{"o":2,"t":"x"}');
+ok('health dropped on a done goal', (await put('g/d4', { t: 'x', o: 2, s: 2, p: 'link', v: 1, hl: 2 })) === null && !('hl' in await get('g/d4')));
 ok('valid probe saved', (await put('q/q1', { t: 'Which pentest cert fits a developer?', o: 1, h: 3, k: ['o-method'] })) === null);
 ok('probe question over 150 refused', /too long/.test(await put('q/q2', { t: 'x'.repeat(151), o: 1 })));
 ok('probe time box over 40 hours refused', /bad value/.test(await put('q/q2', { t: 'x', o: 1, h: 41 })));

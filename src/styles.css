@@ -210,3 +210,33 @@ footer button{min-height:32px;padding:2px 10px;font-size:13px}
 
 @media(max-width:860px){.skills-layout{grid-template-columns:1fr}}
 @media(max-width:600px){.mapwrap{height:66vh}.goal-card .acts{justify-content:flex-start}}
+
+/* ---------- short goals (spec/short-goals) ---------- */
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.top .row,.gbox .row{justify-content:space-between}
+.langs{display:inline-flex;gap:4px}
+.langs button{min-height:28px;padding:0 8px;font-size:12px;font-family:ui-monospace,Menlo,monospace}
+.langs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sec-h{margin:22px 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.draft{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.steps-guide{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.save-saving{color:var(--warn)}.save-saved{color:var(--teal)}.save-needTitle,.save-idle{color:var(--dim)}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:14px;color:var(--dim)}
+.checks .ok{color:var(--teal)}
+.checks .need{color:var(--acc)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:14px}
+.steps .done{color:var(--dim);text-decoration:line-through}
+.track.time i{background:var(--dim)}
+.pace{font-size:13px;font-weight:500}
+.pace.ahead,.pace.on{color:var(--teal)}.pace.behind{color:var(--acc)}
+.late{color:var(--acc)}
+.status.draft{color:var(--dim);border-style:dashed}
+.status.health-risk{color:var(--warn)}.status.health-blocked{color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.stats div{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:2px}
+.stats b{font-family:ui-monospace,Menlo,monospace;font-size:22px}
+.stats span{font-size:13px;color:var(--dim)}
+.finished{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.finished li{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+@media(max-width:600px){.three{grid-template-columns:1fr}}

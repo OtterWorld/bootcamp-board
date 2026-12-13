@@ -2,6 +2,8 @@
 // you can show: "done when" is the proof. Text is ours; resources link to open material
 // (OWASP, PortSwigger Web Security Academy, OverTheWire, MITRE ATT&CK, CIS, NIST, tool docs).
 
+import { skillText } from '../i18n';
+
 export type Area = 'basics' | 'web' | 'devsec' | 'offense' | 'defense' | 'gov';
 
 export interface Skill {
@@ -266,4 +268,5 @@ export const SKILLS: Skill[] = [
 ];
 
 export const SKILL = new Map(SKILLS.map(s => [s.id, s]));
-export const skillName = (id: string): string => SKILL.get(id)?.name ?? (id ? id : 'No skill');
+/** Name in the current language (see src/i18n). */
+export const skillName = (id: string): string => { const s = SKILL.get(id); return s ? skillText(s).name : id; };

@@ -5,9 +5,18 @@ A private, text-only board for a fixed 3-person cybersecurity study group (names
 free Supabase database. The page opens on a password screen; the team shares one password,
 which the database exchanges for a session.
 
-## How it works: goals, probes and a map
-- **Goals** are short and tangible: one or two weeks, with a *done when* line saying what you
-  will show. Proof is required, and only a teammate can verify a goal (or a card) as done.
+## How it works: short goals, probes and a map
+- **Short goals** belong to one person and last 3 to 14 days, with a *done when* line saying
+  what you will show. The **Short goals** tab (the first one) has three parts per person:
+  - **Drafts**, a formulator that walks through six questions (skill, goal, done when, an
+    optional number to move, time box, first steps) and shows which checks pass. Drafts save
+    themselves while you type. **Start** needs a name, a *done when* and a due date 3 to 14
+    days ahead; it makes the goal active and turns the steps into backlog cards in one save.
+  - **Now**: running goals with their measure, time used, pace, steps and a **Check in**
+    (current value and *on track / at risk / blocked*), suggested after 3 quiet days.
+  - **Record**: done, on time, median days, dropped, and the finished goals.
+  Proof is required, and only a teammate can verify a goal (or a card) as done. The full plan
+  is in `spec/short-goals/README.md`.
 - **Probes** are for what we don't know yet: a time-boxed question ("Is Wazuh light enough for
   our servers?", 1 to 40 hours). When the time is up you write what you found and decide:
   *make it a goal*, *later* or *not for me*. A probe that becomes a goal stays linked to it.
@@ -18,7 +27,7 @@ which the database exchanges for a session.
   matters, what it builds on, and links to open material (OWASP, PortSwigger Web Security
   Academy, OverTheWire, MITRE ATT&CK, CIS, NIST, tool docs). The text is ours; sources are linked.
 - **Routes** (`src/library/paths.ts`) are a suggested order through the library for each person,
-  with starter goals and probes:
+  with a default time box:
   - Momon: proactive AppSec in the code he ships, then a pentest crash course.
   - Arch: security basics only, one small win at a time.
   - Baksas: short bursts that harden, watch and respond on the servers he runs.
@@ -27,14 +36,20 @@ which the database exchanges for a session.
   at it, *next* when everything it builds on is proven, and in the fog otherwise. Probes and
   goals sit beside the skills they explore and train.
 
-Views: **Board**, **Goals and probes**, **Map**, **Skills** (route + library, with a drawer
-to turn any skill into a goal or a probe), **Learning stack** (tools you're learning, with
-links and "I can..." capabilities), **Retro** (per sprint, with history).
+Views: **Short goals**, **Board**, **Probes**, **Map**, **Skills** (route + library, with a
+drawer to turn any skill into a draft goal or a probe), **Learning stack** (tools you're
+learning, with links and "I can..." capabilities), **Retro** (per sprint, with history).
+
+Languages: English and Russian (**EN / RU** in the header and on the password screen; the choice
+is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
+`ru.library.json` (the skill library, areas and routes in Russian).
 
 ## Files
 - `index.html`, `src/` (the app), `vite.config.ts`, `tsconfig.json`, `package.json`.
+- `spec/`: feature specs, one folder per model (short goals, board, skills, map, i18n). Plan
+  a feature there first, then build it.
 - `.github/workflows/pages.yml`: the deploy (manual only).
-- `tests/`: database and browser tests.
+- `tests/`: translation, database and browser tests.
 - Kept out of the repo by `.gitignore`: `.env` (real values for local preview), `sql/`
   (database setup, run by hand in Supabase), `node_modules/`, `dist/`.
 
@@ -60,8 +75,9 @@ links and "I can..." capabilities), **Retro** (per sprint, with history).
    | `6-password.sql` | the team password | `password_is_set` true |
    | `7-fix-login.sql` | only for databases set up before that fix | `login_result` null |
    | `8-goals-and-probes.sql` | only for databases set up before goals and probes | a cleaned goal with `"k": ["s-ssh"]` |
+   | `9-goal-measures.sql` | only for databases set up before short goals (run after 8) | a draft with `"st": ["Level 0"]` |
 
-   A fresh install needs phases 1 to 6 only (they already include fixes 7 and 8). Any time
+   A fresh install needs phases 1 to 6 only (they already include fixes 7, 8 and 9). Any time
    later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
    Supabase warns about "destructive operations", that is `create or replace` or the cleanup
    `delete` lines inside the functions; no saved data is touched.
@@ -88,10 +104,10 @@ Once live, every visitor's browser receives both values; they are public by desi
 team password is what keeps the board private.
 
 ### 3. First visit
-Open the site, enter the password and pick who you are. On an empty board, **Load starter
-board** creates sprint 1, everyone's role, and three starter goals and two probes per person.
-On a board that already has items, **Goals and probes** offers **Load starter goals** for
-anyone who has none yet. Send the link and the password to the other two in a private chat.
+Open the site, enter the password and pick who you are. Nothing is pre-filled: on an empty
+board, each person starts a draft with **Goal for ...** (or **+ Short goal** on their member
+card) and formulates their own first short goal. Send the link and the password to the other
+two in a private chat.
 
 ## Input limits
 The page and the database enforce the same limits (characters):
@@ -100,6 +116,8 @@ The page and the database enforce the same limits (characters):
 |---|---|---|
 | Card / goal title | 100 | required, one line |
 | Goal "done when" | 200 | line breaks allowed |
+| Goal measure | label 40, values 0 to 1,000,000 | start and target must differ |
+| Draft steps | 5 lines of 100 | kept only while the goal is a draft |
 | Proof | 300 | required before *Proof pending* / *Done*; links become clickable |
 | Notes (card, goal) | 500 | line breaks allowed |
 | Probe question | 150 | required, one line |
@@ -156,9 +174,10 @@ and invisible text-direction characters are removed on the page and rejected by 
 Need Node, Chrome (for the browser tests) and the local `sql/` folder (they skip without it):
 
     npm install
+    npm run test:i18n  # every text key exists in English and Russian, the Russian library is complete
     npm run test:db    # every database rule, in PGlite (Postgres in WebAssembly), ~1 min
     npm run test:e2e   # a real production build in headless Chrome against a local stand-in, a few min
-    npm test           # both
+    npm test           # all three
     npm run build      # type-check and build (demo mode without .env)
 
 The database tests also check that every `update`/`delete` in `sql/` has a `where`

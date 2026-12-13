@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { note, save } from '../data/store';
+import { t } from '../i18n';
 import { skillName } from '../library/skills';
 import { COLS, NAMES, XP } from '../model/constants';
 import { fmtDay, parseDay, ymd } from '../model/text';
@@ -18,8 +19,8 @@ export function Board() {
 
   const moveTo = (c: Card, to: Col) => {
     if (c.col === to || c.archived) return;
-    if ((to === 'proof' || to === 'done') && !c.proof) { edit({ kind: 'card', item: c, toCol: to, warn: 'Add the proof of done before this card can move on.' }); return; }
-    if (to === 'done') { const why = verifyBlock(me, c.owner); if (why) { if (!me) askWho(); else note(why); return; } }
+    if ((to === 'proof' || to === 'done') && !c.proof) { edit({ kind: 'card', item: c, toCol: to, warn: 'card.needProof' }); return; }
+    if (to === 'done') { const why = verifyBlock(me, c.owner); if (why) { if (!me) askWho(); else note('verify.raw', { text: why }); return; } }
     void save(['cards', c.id, { ...c, col: to, ord: Date.now(), verifiedBy: to === 'done' ? me : '', doneAt: to === 'done' ? ymd(new Date()) : '' }]);
   };
   const list = [...b.cards.values()]
@@ -29,23 +30,23 @@ export function Board() {
   return (
     <section>
       <div className="shd">
-        <h2>Sprint {b.meta.num} board</h2>
+        <h2>{t('board.heading', { n: b.meta.num })}</h2>
         <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label className="chk small"><input type="checkbox" id="arch" checked={showArch} onChange={e => setShowArch(e.target.checked)} /> Show past sprints</label>
-          <button className="pri" id="addCard" onClick={() => edit({ kind: 'card' })}>+ Card</button>
+          <label className="chk small"><input type="checkbox" id="arch" checked={showArch} onChange={e => setShowArch(e.target.checked)} /> {t('board.past')}</label>
+          <button className="pri" id="addCard" onClick={() => edit({ kind: 'card' })}>{t('board.add')}</button>
         </span>
       </div>
       <div className="board" id="board">
-        {COLS.map(([k, label]) => {
+        {COLS.map(([k]) => {
           const cs = list.filter(c => c.col === k);
           return (
             <div key={k} className={'col' + (over === k ? ' over' : '')} data-c={k}
               onDragOver={e => { if (drag) { e.preventDefault(); setOver(k); } }}
               onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
               onDrop={e => { e.preventDefault(); setOver(null); const c = drag ? b.cards.get(drag) : undefined; setDrag(null); if (c) moveTo(c, k); }}>
-              <h3>{label}<span>{cs.length}</span></h3>
+              <h3>{t('col.' + k)}<span>{cs.length}</span></h3>
               {cs.map(c => <CardView key={c.id} c={c} onMove={moveTo} onDrag={setDrag} openSkill={openSkill} />)}
-              {!cs.length && <div className="empty">{query ? 'No matches.' : k === 'proof' ? 'Cards wait here until a teammate checks the proof.' : 'Drop cards here.'}</div>}
+              {!cs.length && <div className="empty">{query ? t('common.noMatches') : k === 'proof' ? t('board.proofEmpty') : t('board.drop')}</div>}
             </div>
           );
         })}
@@ -58,7 +59,7 @@ function CardView({ c, onMove, onDrag, openSkill }: {
   c: Card; onMove: (c: Card, to: Col) => void; onDrag: (id: string | null) => void; openSkill: (id: string) => void;
 }) {
   const { b, me, edit } = useApp();
-  const i = COL_IX[c.col], t = b.techs.get(c.tech), g = b.goals.get(c.goal);
+  const i = COL_IX[c.col], tc = b.techs.get(c.tech), g = b.goals.get(c.goal);
   const open = () => edit({ kind: 'card', item: c });
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
@@ -66,26 +67,26 @@ function CardView({ c, onMove, onDrag, openSkill }: {
       style={style(colorOf(c.owner))} onClick={open} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}
       onDragStart={e => { onDrag(c.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); }} onDragEnd={() => onDrag(null)}>
       <div className="t">{c.title}</div>
-      <div className="pf">{c.proof ? <><b>Proof:</b> <span onClick={stop}><Linked text={c.proof} /></span></> : 'Proof: not yet'}</div>
+      <div className="pf">{c.proof ? <><b>{t('board.proof')}</b> <span onClick={stop}><Linked text={c.proof} /></span></> : t('board.noProof')}</div>
       <div className="meta">
         <Who p={c.owner} />
-        {g && <span className="tag" title="Goal">◎ {g.title}</span>}
+        {g && <span className="tag" title={t('card.goal')}>◎ {g.title}</span>}
         {c.skill && <button className="pill skill btn-sm" style={{ minHeight: 0, padding: '0 8px' }} onClick={e => { stop(e); openSkill(c.skill); }}>{skillName(c.skill)}</button>}
-        {t && <span className="tag">{t.name}</span>}
+        {tc && <span className="tag">{tc.name}</span>}
         <span className="tag xp">{XP[c.size]} XP</span>
-        {c.archived && <span className="tag">Sprint {c.sprint}</span>}
+        {c.archived && <span className="tag">{t('board.sprintTag', { n: c.sprint })}</span>}
       </div>
       {!c.archived && (
         <div className="acts">
           {c.col === 'proof'
-            ? <button className="ver" data-v={c.id} disabled={me === c.owner} title={me === c.owner ? 'A teammate verifies your proof' : ''}
-              onClick={e => { stop(e); onMove(c, 'done'); }}>{me === c.owner ? 'Waiting for a teammate' : 'Verify proof'}</button>
+            ? <button className="ver" data-v={c.id} disabled={me === c.owner} title={me === c.owner ? t('board.teammateVerifies') : ''}
+              onClick={e => { stop(e); onMove(c, 'done'); }}>{me === c.owner ? t('sg.waiting') : t('sg.verify')}</button>
             : c.col === 'done'
-              ? <span className="stamp">VERIFIED{c.verifiedBy ? ' · ' + NAMES[c.verifiedBy] : ''}{c.doneAt ? ' · ' + fmtDay(parseDay(c.doneAt)) : ''}</span>
+              ? <span className="stamp">{t('board.verified')}{c.verifiedBy ? ' · ' + NAMES[c.verifiedBy] : ''}{c.doneAt ? ' · ' + fmtDay(parseDay(c.doneAt)) : ''}</span>
               : <span />}
           <span className="mv">
-            {i > 0 && <button aria-label="Move left" onClick={e => { stop(e); onMove(c, COLS[i - 1]![0]); }}>‹</button>}
-            {i < 3 && <button aria-label="Move right" onClick={e => { stop(e); onMove(c, COLS[i + 1]![0]); }}>›</button>}
+            {i > 0 && <button aria-label={t('board.left')} onClick={e => { stop(e); onMove(c, COLS[i - 1]![0]); }}>‹</button>}
+            {i < 3 && <button aria-label={t('board.right')} onClick={e => { stop(e); onMove(c, COLS[i + 1]![0]); }}>›</button>}
           </span>
         </div>
       )}

@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "npm run test:db && npm run test:e2e",
+    "test": "npm run test:i18n && npm run test:db && npm run test:e2e",
     "test:db": "node tests/db.test.mjs",
-    "test:e2e": "node tests/e2e.test.mjs"
+    "test:e2e": "node tests/e2e.test.mjs",
+    "test:i18n": "node tests/i18n.test.mjs"
   },
   "dependencies": {
     "@xyflow/react": "13.1.0",

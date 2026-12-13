@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AREAS, SKILLS } from '../library/skills';
+import { areaText, LANGS, setLang, t, useLang, type Lang } from '../i18n';
+import { AREAS, SKILLS, skillName } from '../library/skills';
 import { MAX, NAMES, PIDS } from '../model/constants';
 import { splitLinks } from '../model/text';
 import type { Owner } from '../model/types';
@@ -47,11 +48,11 @@ export function Field({ label, id, value, onChange, max, multi, rows, placeholde
   );
 }
 
-export function PersonSelect({ id, value, onChange, label = 'Owner' }: {
+export function PersonSelect({ id, value, onChange, label }: {
   id: string; value: Owner; onChange: (v: Owner) => void; label?: string;
 }) {
   return (
-    <label>{label}
+    <label>{label ?? t('field.owner')}
       <select id={id} value={value} onChange={e => onChange(e.target.value as Owner)}>
         {PIDS.map(p => <option key={p} value={p}>{NAMES[p]}</option>)}
       </select>
@@ -60,16 +61,16 @@ export function PersonSelect({ id, value, onChange, label = 'Owner' }: {
 }
 
 /** Grouped skill library select (one skill). */
-export function SkillSelect({ id, value, onChange, label = 'Skill' }: {
+export function SkillSelect({ id, value, onChange, label }: {
   id: string; value: string; onChange: (v: string) => void; label?: string;
 }) {
   return (
-    <label>{label}
+    <label>{label ?? t('field.skill')}
       <select id={id} value={value} onChange={e => onChange(e.target.value)}>
-        <option value="">None</option>
-        {AREAS.map(([a, name]) => (
-          <optgroup key={a} label={name}>
-            {SKILLS.filter(s => s.area === a).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <option value="">{t('common.none')}</option>
+        {AREAS.map(([a, name, blurb]) => (
+          <optgroup key={a} label={areaText(a, name, blurb)[0]}>
+            {SKILLS.filter(s => s.area === a).map(s => <option key={s.id} value={s.id}>{skillName(s.id)}</option>)}
           </optgroup>
         ))}
       </select>
@@ -78,30 +79,27 @@ export function SkillSelect({ id, value, onChange, label = 'Skill' }: {
 }
 
 /** Toggle up to MAX.skillsPerItem skills; the suggested ones (a person's route) come first. */
-export function SkillPicker({ value, onChange, suggested }: { value: string[]; onChange: (v: string[]) => void; suggested: string[] }) {
+export function SkillPicker({ value, onChange, suggested, legend }: { value: string[]; onChange: (v: string[]) => void; suggested: string[]; legend?: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? SKILLS.map(s => s.id) : [...new Set([...value, ...suggested])];
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter(x => x !== id)
     : value.length < MAX.skillsPerItem ? [...value, id] : value);
   return (
     <fieldset className="lk">
-      <legend>Skills it trains ({value.length} of {MAX.skillsPerItem})</legend>
+      <legend>{legend ?? t('field.skills')} ({value.length} / {MAX.skillsPerItem})</legend>
       <div className="skillpick">
-        {shown.map(id => {
-          const s = SKILLS.find(x => x.id === id);
-          return s ? <button type="button" key={id} aria-pressed={value.includes(id)} onClick={() => toggle(id)}>{s.name}</button> : null;
-        })}
+        {shown.map(id => <button type="button" key={id} data-pick={id} aria-pressed={value.includes(id)} onClick={() => toggle(id)}>{skillName(id)}</button>)}
       </div>
-      <button type="button" className="linkish" onClick={() => setAll(!all)}>{all ? 'Show suggested only' : 'Show the whole library'}</button>
+      <button type="button" className="linkish" onClick={() => setAll(!all)}>{all ? t('skills.showSuggested') : t('skills.showAll')}</button>
     </fieldset>
   );
 }
 
 /** "Delete" that needs a second click, so nothing goes by accident. */
-export function DeleteButton({ id, onDelete }: { id: string; onDelete: () => void }) {
+export function DeleteButton({ id, onDelete, label }: { id: string; onDelete: () => void; label?: string }) {
   const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
-  return <button type="button" id={id} onClick={() => (armed ? onDelete() : setArmed(true))}>{armed ? 'Click again to delete' : 'Delete'}</button>;
+  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
+  return <button type="button" id={id} onClick={() => (armed ? onDelete() : setArmed(true))}>{armed ? t('common.confirmDelete') : label ?? t('common.delete')}</button>;
 }
 
 export function Who({ p }: { p: Owner }) {
@@ -113,6 +111,16 @@ export function Linked({ text }: { text: string }) {
   return <>{splitLinks(text).map((p, i) => (p.url
     ? <a key={i} href={p.url} target="_blank" rel="noopener noreferrer">{p.text}</a>
     : <span key={i}>{p.text}</span>))}</>;
+}
+
+/** EN / RU switch; the choice is kept on this device. */
+export function LangSwitch() {
+  const lang = useLang();
+  return (
+    <span className="langs" role="group" aria-label={t('lang.label')}>
+      {LANGS.map((l: Lang) => <button type="button" key={l} data-lang={l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}
+    </span>
+  );
 }
 
 export const style = (c: string) => ({ ['--c' as string]: c });

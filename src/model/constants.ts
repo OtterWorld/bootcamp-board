@@ -21,6 +21,11 @@ export const RETRO_KINDS: [RetroKind, string, string][] = [
 // Input limits in characters. sql/2-checks.sql enforces the same numbers on the server.
 export const LIM = {
   title: 100, proof: 300, notes: 500, retro: 200, role: 40, goal: 300, tname: 40, ltitle: 40, url: 300,
-  cap: 100, tnotes: 300, pw: 200, q: 60, doneWhen: 200, question: 150, finding: 500,
+  cap: 100, tnotes: 300, pw: 200, q: 60, doneWhen: 200, question: 150, finding: 500, measure: 40, step: 100,
 } as const;
-export const MAX = { links: 5, caps: 8, techPerPerson: 20, docs: 3000, skillsPerItem: 6, probeHours: 40 } as const;
+export const MAX = { links: 5, caps: 8, techPerPerson: 20, docs: 3000, skillsPerItem: 6, probeHours: 40, steps: 5, measureValue: 1000000 } as const;
+
+// Short goals (spec/short-goals): time box choices and limits, in days.
+export const TIME_BOXES = [3, 5, 7, 10, 14];
+// FOCUS_LIMIT: a person with this many active goals is warned before starting another.
+export const BOX_MIN = 3, BOX_MAX = 14, FOCUS_LIMIT = 3, CHECKIN_DAYS = 3;
