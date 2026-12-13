@@ -3,7 +3,7 @@
 //   m sprint · p/1..3 member · c/<id> card · g/<id> goal · q/<id> probe · t/<id> technology · r/<id> retro note
 import { COLS, isPid, LENS, RETRO_KINDS, TRACKS } from './constants';
 import type {
-  BoardData, Card, Col, Goal, GoalStatus, Kind, Meta, Person, PersonId, Probe, ProbeOutcome, RetroNote, Size, Tech,
+  BoardData, Card, Col, Goal, GoalStatus, Health, Kind, Meta, Person, PersonId, Probe, ProbeOutcome, RetroNote, Size, Tech,
 } from './types';
 import { okUrl, ymd } from './text';
 
@@ -41,7 +41,8 @@ const skills = (v: unknown): string[] =>
 const ref = (v: unknown): string => { const s = str(v); return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : ''; };
 
 const COL_IX = Object.fromEntries(COLS.map(([k], i) => [k, i])) as Record<Col, number>;
-const GOAL_STATUS: GoalStatus[] = ['active', 'proof', 'done', 'dropped'];
+const GOAL_STATUS: GoalStatus[] = ['active', 'proof', 'done', 'dropped', 'draft'];
+const HEALTH: Health[] = ['ok', 'risk', 'blocked'];
 const OUTCOMES: ProbeOutcome[] = ['', 'goal', 'notforme', 'later'];
 const TRACK_SET = new Set(TRACKS.map(([k]) => k));
 
@@ -61,10 +62,15 @@ export const encode = {
   }),
   goals: (g: Goal): Rec => {
     const s = GOAL_STATUS.indexOf(g.status);
+    const m = g.measure, live = g.status === 'active' || g.status === 'proof';
     return {
       t: g.title, o: pn(g.owner), w: opt(g.doneWhen), k: optArr(g.skills), s: opt(s), p: opt(g.proof),
       v: g.status === 'done' ? pn(g.verifiedBy) : undefined, d: g.status === 'done' ? opt(g.doneAt) : undefined,
-      u: opt(g.due), f: opt(g.fromProbe), sp: opt(g.sprint), n: opt(g.notes),
+      sd: opt(g.startDate), u: opt(g.due), st: g.status === 'draft' ? optArr(g.steps) : undefined,
+      ml: m ? m.label : undefined, mb: m ? m.baseline : undefined, mt: m ? m.target : undefined,
+      mc: m && m.current !== null ? m.current : undefined,
+      hl: live && g.health !== 'ok' ? HEALTH.indexOf(g.health) : undefined, ck: opt(g.checkIn),
+      f: opt(g.fromProbe), sp: opt(g.sprint), n: opt(g.notes),
     };
   },
   probes: (q: Probe): Rec => ({
@@ -96,10 +102,15 @@ const decodeCard = (id: string, d: Rec): Card => ({
   tech: ref(d.x), goal: ref(d.gl), sprint: int(d.sp, 1, 9999, 1), ord: int(d.q, 0, 99999999999999, 0),
   verifiedBy: pid(d.v), doneAt: str(d.d), archived: d.a === true,
 });
+const MV = 1000000;
 const decodeGoal = (id: string, d: Rec): Goal => ({
   id, title: str(d.t), owner: pid(d.o), doneWhen: str(d.w), skills: skills(d.k),
-  status: GOAL_STATUS[int(d.s, 0, 3, 0)] ?? 'active', proof: str(d.p), verifiedBy: pid(d.v), doneAt: str(d.d),
-  due: str(d.u), fromProbe: ref(d.f), sprint: int(d.sp, 1, 9999, 1), notes: str(d.n),
+  status: GOAL_STATUS[int(d.s, 0, 4, 0)] ?? 'active', proof: str(d.p), verifiedBy: pid(d.v), doneAt: str(d.d),
+  startDate: str(d.sd), due: str(d.u), steps: (Array.isArray(d.st) ? d.st : []).map(str).filter(Boolean).slice(0, 5),
+  measure: str(d.ml) ? { label: str(d.ml), baseline: int(d.mb, 0, MV, 0), target: int(d.mt, 0, MV, 1),
+    current: typeof d.mc === 'number' ? int(d.mc, 0, MV, 0) : null } : null,
+  health: HEALTH[int(d.hl, 0, 2, 0)] ?? 'ok', checkIn: str(d.ck),
+  fromProbe: ref(d.f), sprint: int(d.sp, 1, 9999, 1), notes: str(d.n),
 });
 const decodeProbe = (id: string, d: Rec): Probe => ({
   id, question: str(d.t), owner: pid(d.o), hours: int(d.h, 1, 40, 2), open: d.s !== 1, finding: str(d.f),

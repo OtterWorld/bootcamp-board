@@ -1,3 +1,5 @@
+import { locale } from '../i18n';
+
 // Text helpers. React escapes everything it renders, so the page never builds HTML from
 // strings; these only clean what people type and recognise safe links.
 
@@ -29,7 +31,7 @@ export const parseDay = (s: string): Date => {
   const [y, m, d] = String(s).split('-').map(Number);
   return new Date(y || 2000, (m || 1) - 1, d || 1);
 };
-export const fmtDay = (d: Date): string => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export const fmtDay = (d: Date): string => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 
 /** Short random id for a new record: prefix + time + randomness (fits the server's path rule). */
 export const uid = (p: string): string => {

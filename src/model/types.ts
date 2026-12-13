@@ -7,7 +7,8 @@ export type Col = 'backlog' | 'doing' | 'proof' | 'done';
 export type Size = 'S' | 'M' | 'L';
 export type Track = 'appsec' | 'blue' | 'red' | 'undecided';
 export type RetroKind = 'demo' | 'keep' | 'change' | 'try';
-export type GoalStatus = 'active' | 'proof' | 'done' | 'dropped';
+export type GoalStatus = 'active' | 'proof' | 'done' | 'dropped' | 'draft';
+export type Health = 'ok' | 'risk' | 'blocked';
 export type ProbeOutcome = '' | 'goal' | 'notforme' | 'later';
 
 /** A task on the kanban board. Usually one step toward a goal. */
@@ -17,10 +18,14 @@ export interface Card {
   verifiedBy: Owner; doneAt: string; archived: boolean;
 }
 
-/** A short, tangible goal (1-2 weeks) with a clear "done when". */
+/** Optional number that shows a goal's progress (spec/short-goals). */
+export interface Measure { label: string; baseline: number; target: number; current: number | null }
+
+/** A short, tangible goal (3-14 days) with a clear "done when". See spec/short-goals. */
 export interface Goal {
   id: string; title: string; owner: Owner; doneWhen: string; skills: string[]; status: GoalStatus;
-  proof: string; verifiedBy: Owner; doneAt: string; due: string; fromProbe: string; sprint: number; notes: string;
+  proof: string; verifiedBy: Owner; doneAt: string; startDate: string; due: string; steps: string[];
+  measure: Measure | null; health: Health; checkIn: string; fromProbe: string; sprint: number; notes: string;
 }
 
 /** A time-boxed question about something we don't know yet. */

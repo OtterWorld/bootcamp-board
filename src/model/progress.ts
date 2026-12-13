@@ -24,7 +24,7 @@ export function skillStates(b: BoardData, pid: PersonId): Map<string, SkillState
     if (!cur || rank[s] > rank[cur]) st.set(id, s);
   };
   for (const g of b.goals.values()) {
-    if (g.owner !== pid || g.status === 'dropped') continue;
+    if (g.owner !== pid || g.status === 'dropped' || g.status === 'draft') continue;
     g.skills.forEach(k => put(k, g.status === 'done' ? 'owned' : 'active'));
   }
   for (const c of b.cards.values()) {

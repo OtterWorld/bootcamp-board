@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { areaText, pathText, skillText, t } from '../i18n';
 import { PATHS } from '../library/paths';
 import { AREAS, SKILL, SKILLS } from '../library/skills';
 import { NAMES } from '../model/constants';
@@ -13,7 +14,7 @@ export function Skills() {
   const states = useMemo(() => skillStates(b, focus), [b, focus]);
   const rec = new Set(recommended(states, focus));
   const prog = routeProgress(states, focus);
-  const path = PATHS[focus];
+  const path = pathText(focus, PATHS[focus]);
   const xp = xpOf(b, focus), lv = levelOf(xp);
 
   return (
@@ -23,22 +24,22 @@ export function Skills() {
           <h2><span style={{ color: 'var(--c)' }}>{NAMES[focus]}</span>: {path.headline}</h2>
           <p className="small" style={{ margin: '4px 0 0' }}>{path.style}</p>
         </div>
-        <span className="lvl">LV {lv.level} · {xp} XP · {prog.owned}/{prog.total} route skills</span>
+        <span className="lvl">{t('skills.level', { lv: lv.level, xp, owned: prog.owned, total: prog.total })}</span>
       </div>
       <div className="skills-layout">
         <div className="panel">
-          <h3>Recommended route</h3>
-          <p className="small">A suggestion, in order. A skill is proven when a goal or card with it is verified by a teammate.</p>
+          <h3>{t('skills.route')}</h3>
+          <p className="small">{t('skills.routeHint')}</p>
           <ol className="trail" id="trail">
-            {path.route.map(id => {
+            {PATHS[focus].route.map(id => {
               const s = SKILL.get(id); if (!s) return null;
-              const st = states.get(id) ?? 'fog';
+              const st = states.get(id) ?? 'fog', tx = skillText(s);
               return (
                 <li key={id} className={st + (rec.has(id) ? ' rec' : '')}>
                   <span className="dot" aria-hidden="true">{MARK[st]}</span>
                   <button className="step" onClick={() => openSkill(id)}>
-                    <span className="nm">{s.name}</span>
-                    <span className="small" style={{ display: 'block' }}>{s.doneWhen}</span>
+                    <span className="nm">{tx.name}</span>{rec.has(id) && <span className="sugg"> · {t('state.suggested')}</span>}
+                    <span className="small" style={{ display: 'block' }}>{tx.doneWhen}</span>
                   </button>
                 </li>
               );
@@ -46,16 +47,17 @@ export function Skills() {
           </ol>
         </div>
         <div className="panel">
-          <h3>Skill library</h3>
-          <p className="small">{SKILLS.length} concrete skills. Colours show {NAMES[focus]}'s progress; pick any of them, on the route or not.</p>
+          <h3>{t('skills.library')}</h3>
+          <p className="small">{t('skills.libraryHint', { n: SKILLS.length, name: NAMES[focus] })}</p>
           {AREAS.map(([a, name, blurb]) => {
-            const list = SKILLS.filter(s => s.area === a && hit(query, s.name, s.doneWhen, s.why));
+            const [an, ab] = areaText(a, name, blurb);
+            const list = SKILLS.filter(s => { const tx = skillText(s); return s.area === a && hit(query, tx.name, tx.doneWhen, tx.why); });
             if (!list.length) return null;
             return (
               <div className="lib-area" key={a}>
-                <h4>{name} <span className="small">· {blurb}</span></h4>
+                <h4>{an} <span className="small">· {ab}</span></h4>
                 <div className="lib-list">
-                  {list.map(s => <button key={s.id} className={states.get(s.id) ?? 'fog'} data-skill={s.id} onClick={() => openSkill(s.id)}>{s.name}</button>)}
+                  {list.map(s => <button key={s.id} className={states.get(s.id) ?? 'fog'} data-skill={s.id} onClick={() => openSkill(s.id)}>{skillText(s).name}</button>)}
                 </div>
               </div>
             );

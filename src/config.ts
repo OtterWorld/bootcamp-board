@@ -11,10 +11,5 @@ export const KEY = String(__BOARD_KEY__ || '').trim();
 const SECRET = /^sb_secret_/.test(KEY) || /service_role/.test(KEY);
 export const ONLINE = !SECRET && (URL_RE.test(BASE) || (__BOARD_LOCAL_OK__ && LOCAL_RE.test(BASE))) && KEY_RE.test(KEY);
 
-export const CONFIG_MSG = SECRET
-  ? 'Stop: the build holds a SECRET key. Use the publishable key, and rotate the secret key in Supabase. The board stays in demo mode.'
-  : !ONLINE && (BASE || KEY)
-    ? 'The connection settings look wrong (the URL must look like https://xxxx.supabase.co, the key like sb_publishable_...). The board is in demo mode.'
-    : !ONLINE
-      ? 'Not connected: this build has no Supabase settings, so the board is in demo mode and saves in this browser only.'
-      : '';
+/** Message key (src/i18n) explaining a missing or wrong connection, or '' when connected. */
+export const CONFIG_MSG = SECRET ? 'config.secret' : !ONLINE && (BASE || KEY) ? 'config.wrong' : !ONLINE ? 'config.demo' : '';

@@ -12,14 +12,21 @@ function setv(el, v) {
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
   el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
 }
-const synced = () => $('sync') && $('sync').textContent === 'Synced';
+const synced = () => $('sync') && $('sync').dataset.s === 'ok';
 const tab = async name => { const b = document.querySelector(`[data-tab="${name}"]`); b.click(); await until(() => b.getAttribute('aria-selected') === 'true', 5000); await sleep(100); };
 const cardByTitle = t => qa('.card').find(c => c.querySelector('.t').textContent === t);
 const goalByTitle = t => qa('[data-goal]').find(g => g.querySelector('h4').textContent.startsWith(t));
-const cancel = id => qa('button', $(id)).find(b => b.textContent === 'Cancel').click();
+const btn = (root, text) => qa('button', typeof root === 'string' ? $(root) : root).find(b => b.textContent === text);
+const cancel = id => btn(id, 'Cancel').click();
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+const TODAY = ymd(new Date());
 
 (async () => {
   let tok2 = '';
+  const rows = async () => api('board_sync', { p_tok: tok2, p_since: 0 });
+  const live = r => r && r.data;
   try {
     localStorage.clear(); sessionStorage.clear();
     P('starts on the password screen', await until(() => $('gateForm')));
@@ -30,37 +37,66 @@ const cancel = id => qa('button', $(id)).find(b => b.textContent === 'Cancel').c
     P('session token kept, password not kept', /^[0-9a-f]{48}$/.test(localStorage.getItem('opsTok')) && !JSON.stringify({ ...localStorage, ...sessionStorage }).includes('horse'));
     P('asks who is using the device', await until(() => $('wdlg').open));
     document.querySelector('[data-who="p1"]').click();
-
-    // starter board
-    P('offers a starter board when empty', await until(() => $('seedBtn')));
-    $('seedBtn').click();
-    P('starter board loads and syncs', await until(() => !$('seedBox') && synced()));
-    await tab('goals');
-    P('9 starter goals and 6 probes shown', await until(() => qa('[data-goal]').length === 9 && qa('[data-probe]').length === 6), qa('[data-goal]').length + ' goals, ' + qa('[data-probe]').length + ' probes');
     tok2 = await api('board_login', { p_pw: 'correct horse battery staple', p_remember: false });
-    let all = await api('board_sync', { p_tok: tok2, p_since: 0 });
-    P('server holds 19 records (sprint, 3 members, 9 goals, 6 probes)', all.length === 19, all.length);
-    const tm = all.find(r => r.path.startsWith('g/') && r.data.t.startsWith('Threat model'));
-    P('goal stored compactly with library skill ids', tm && tm.data.o === 1 && JSON.stringify(tm.data.k) === '["w-tm"]' && !('title' in tm.data), tm && JSON.stringify(tm.data));
-    const p3 = all.find(r => r.path === 'p/3');
-    P('roles seeded right (Baksas is the sysadmin)', p3 && p3.data.r === 'System administrator' && p3.data.tr === 'blue', p3 && JSON.stringify(p3.data));
 
-    // a card that works toward a goal
-    await tab('board'); $('addCard').click();
-    await until(() => $('cardForm'));
-    setv($('fTitle'), 'Draw the data flow');
-    const opt = qa('#fGoal option').find(o => o.textContent.startsWith('Threat model'));
-    setv($('fGoal'), opt ? opt.value : ''); setv($('fSkill'), 'w-tm');
-    P('title field limited to 100', $('fTitle').maxLength === 100);
-    $('cardForm').requestSubmit();
-    P('card created', await until(() => cardByTitle('Draw the data flow') && synced()));
-    all = await api('board_sync', { p_tok: tok2, p_since: 0 });
-    const c1 = all.find(r => r.path.startsWith('c/') && r.data.t === 'Draw the data flow');
-    P('card stored with goal link and skill', c1 && c1.data.gl === tm.path.slice(2) && c1.data.k === 'w-tm' && c1.data.o === 1, c1 && JSON.stringify(c1.data));
-    P('card shows its goal', cardByTitle('Draw the data flow').textContent.includes('Threat model'));
+    // empty board: no seeding, Short goals is the first tab, one button per person
+    P('Short goals is the default tab', document.querySelector('[data-tab="goals"]').getAttribute('aria-selected') === 'true' && qa('[role=tab]')[0].dataset.tab === 'goals');
+    P('empty board offers a goal per person, no starter board', await until(() => qa('#emptyBox [data-build]').length === 3) && !$('seedBtn'));
 
-    // proof and verification on the board
+    // formulate a draft
+    document.querySelector('[data-build="p1"]').click();
+    P('formulator opens a draft for Momon', await until(() => $('draftForm') && $('draftForm').textContent.includes('Momon')));
+    P('Start is disabled while the draft has no name', $('startGoal').disabled && document.querySelector('[data-check="named"]').classList.contains('need'));
+    P('nothing is saved before there is a name', (await rows()).every(r => !r.path.startsWith('g/')));
+    setv($('dTitle'), 'Threat model the login service');
+    P('draft autosaves once named', await until(() => $('draftState').textContent === 'Draft saved' && synced()), $('draftState').textContent);
+    let all = await rows();
+    let dr = all.find(r => r.path.startsWith('g/') && r.data && r.data.t === 'Threat model the login service');
+    P('server holds the draft (status 4, owner Momon)', dr && dr.data.s === 4 && dr.data.o === 1, dr && JSON.stringify(dr.data));
+    const gid = dr ? dr.path.slice(2) : '';
+    P('Start stays disabled until done-when is written', $('startGoal').disabled && document.querySelector('[data-check="provable"]').classList.contains('need'));
+
+    setv($('dDoneWhen'), 'A data-flow diagram with five STRIDE threats, shown at the demo');
+    btn('draftForm', 'Show the whole library').click();
+    await until(() => document.querySelector('#draftForm [data-pick="w-tm"]'));
+    document.querySelector('#draftForm [data-pick="w-tm"]').click();
+    setv($('dMl'), 'threats'); setv($('dMb'), '0'); setv($('dMt'), '5');
+    document.querySelector('[data-box="7"]').click();
+    setv(document.querySelector('[data-step="0"]'), 'Draw the data flow');
+    $('addStep').click(); await until(() => document.querySelector('[data-step="1"]'));
+    setv(document.querySelector('[data-step="1"]'), 'List STRIDE threats');
+    P('all checks pass and Start names the steps', await until(() => !$('startGoal').disabled && $('startGoal').textContent === 'Start goal with 2 steps'
+      && qa('#dChecks li').every(li => li.classList.contains('ok'))), $('startGoal').textContent + ' / ' + qa('#dChecks li:not(.ok)').map(l => l.dataset.check));
+    await until(() => $('draftState').textContent === 'Draft saved' && synced());
+    await sleep(300);
+    all = await rows();
+    dr = all.find(r => r.path === 'g/' + gid);
+    P('draft stored with measure, steps, skill and due date', dr && dr.data.ml === 'threats' && dr.data.mb === 0 && dr.data.mt === 5
+      && JSON.stringify(dr.data.st) === '["Draw the data flow","List STRIDE threats"]' && JSON.stringify(dr.data.k) === '["w-tm"]' && dr.data.u === plus(7), dr && JSON.stringify(dr.data));
+
+    // the draft survives leaving the tab
+    await tab('board'); await tab('goals');
+    P('saved draft is listed after leaving the tab', await until(() => document.querySelector(`[data-draft="${gid}"]`)));
+    document.querySelector(`[data-draft="${gid}"]`).click();
+    P('reopened draft keeps its fields', await until(() => $('dTitle') && $('dTitle').value === 'Threat model the login service' && $('dMt').value === '5' && document.querySelector('[data-step="1"]').value === 'List STRIDE threats'));
+
+    // start: one save makes the goal active and the steps become backlog cards
+    $('startGoal').click();
+    P('started goal shows under Now', await until(() => goalByTitle('Threat model the login service') && !$('draftForm') && synced()));
+    P('no drafts left', !document.querySelector('[data-draft]'));
+    all = await rows();
+    const g1 = all.find(r => r.path === 'g/' + gid);
+    const steps = all.filter(r => live(r) && r.path.startsWith('c/') && r.data.gl === gid);
+    P('server: goal active with start date, steps dropped', g1 && !g1.data.s && g1.data.sd === TODAY && !('st' in g1.data), g1 && JSON.stringify(g1.data));
+    P('server: two step cards in the backlog linked to the goal', steps.length === 2 && steps.every(r => r.data.o === 1 && !r.data.c), JSON.stringify(steps.map(r => r.data)));
+    P('goal panel shows measure and time', goalByTitle('Threat model the login service').textContent.includes('threats: 0 → 0 → 5 (0%)') && goalByTitle('Threat model the login service').textContent.includes('7 days left'));
+
+    // a step card goes through proof and verification on the board
+    await tab('board');
+    await until(() => cardByTitle('Draw the data flow'));
+    P('step card shows its goal', cardByTitle('Draw the data flow').textContent.includes('Threat model'));
     cardByTitle('Draw the data flow').click(); await until(() => $('cardForm'));
+    P('title field limited to 100', $('fTitle').maxLength === 100);
     setv($('fProof'), 'https://example.com/dfd'); setv($('fCol'), 'proof'); $('cardForm').requestSubmit();
     P('own card reaches Proof pending', await until(() => cardByTitle('Draw the data flow').closest('.col').dataset.c === 'proof'));
     P('proof shown as a safe link', !!cardByTitle('Draw the data flow').querySelector('.pf a[rel~="noopener"][target="_blank"]'));
@@ -68,68 +104,103 @@ const cancel = id => qa('button', $(id)).find(b => b.textContent === 'Cancel').c
     cardByTitle('Draw the data flow').click(); await until(() => $('cardForm'));
     setv($('fCol'), 'done'); $('cardForm').requestSubmit();
     await until(() => /teammate/.test($('fWarn').textContent), 3000);
-    P('owner cannot mark own card Done', $('dlg').open && /teammate has to verify/.test($('fWarn').textContent), $('fWarn').textContent);
+    P('owner cannot mark own card Done', $('dlg').open && /teammate/.test($('fWarn').textContent), $('fWarn').textContent);
     cancel('dlg');
     setv($('me'), 'p2');
     await until(() => !cardByTitle('Draw the data flow').querySelector('.ver').disabled);
     cardByTitle('Draw the data flow').querySelector('.ver').click();
-    P('teammate verifies: card Done with stamp', await until(() => /VERIFIED · Arch/.test(cardByTitle('Draw the data flow').textContent) && synced()));
+    P('teammate verifies: card Done with stamp', await until(() => /Verified · Arch/i.test(cardByTitle('Draw the data flow').textContent) && synced()));
 
-    // goal: progress, proof, verification
+    // check-in
     await tab('goals');
+    document.querySelector('[data-f="p1"]').click();
     await until(() => goalByTitle('Threat model'));
-    P('goal shows its step progress', goalByTitle('Threat model').textContent.includes('1 of 1 steps done'));
+    P('goal lists its steps, one done', goalByTitle('Threat model').querySelectorAll('.steps li.done').length === 1 && goalByTitle('Threat model').querySelectorAll('.steps li').length === 2);
+    goalByTitle('Threat model').querySelector('[data-checkin]').click();
+    await until(() => $('checkinForm'));
+    setv($('ciValue'), '3');
+    document.querySelector('input[name="ciHealth"][value="risk"]').click();
+    $('checkinForm').requestSubmit();
+    P('check-in updates the panel', await until(() => goalByTitle('Threat model').textContent.includes('threats: 0 → 3 → 5 (60%)') && goalByTitle('Threat model').textContent.includes('At risk') && synced()));
+    all = await rows();
+    const g2 = all.find(r => r.path === 'g/' + gid);
+    P('server stored current value, health and check-in date', g2 && g2.data.mc === 3 && g2.data.hl === 1 && g2.data.ck === TODAY, g2 && JSON.stringify(g2.data));
+
+    // submit proof; the owner cannot verify, a teammate can
     goalByTitle('Threat model').querySelector('[data-submit]').click();
     await until(() => $('goalForm'));
+    P('submit opens the goal with a proof hint', /proof/i.test($('gWarn').textContent) && $('gStatus').value === 'proof', $('gWarn').textContent);
     setv($('gProof'), 'https://example.com/threat-model'); $('goalForm').requestSubmit();
-    P('goal moves to proof pending', await until(() => goalByTitle('Threat model').textContent.includes('PROOF PENDING') && synced()));
+    P('goal moves to proof pending', await until(() => /proof pending/i.test(goalByTitle('Threat model').textContent) && synced()));
+    setv($('me'), 'p1');
+    P('owner cannot verify own goal', await until(() => goalByTitle('Threat model').querySelector('[data-verify]').disabled));
+    setv($('me'), 'p2');
+    await until(() => !goalByTitle('Threat model').querySelector('[data-verify]').disabled);
     goalByTitle('Threat model').querySelector('[data-verify]').click();
-    P('verified goal leaves the active list', await until(() => !goalByTitle('Threat model') && synced()));
-    qa('[data-person="p1"] .linkish').find(b => b.textContent.startsWith('Show finished')).click();
-    P('finished list shows it verified by Arch', await until(() => goalByTitle('Threat model') && goalByTitle('Threat model').textContent.includes('DONE · Arch')));
-    all = await api('board_sync', { p_tok: tok2, p_since: 0 });
-    const tm2 = all.find(r => r.path === tm.path);
-    P('server stored the verified goal', tm2.data.s === 2 && tm2.data.v === 2 && /^\d{4}-\d{2}-\d{2}$/.test(tm2.data.d), JSON.stringify(tm2.data));
+    P('verified goal leaves Now', await until(() => !goalByTitle('Threat model') && synced()));
+    const fin = document.querySelector(`[data-finished="${gid}"]`);
+    P('record lists it, verified by Arch, in time', !!fin && fin.textContent.includes('verified by Arch') && fin.textContent.includes('in time'), fin && fin.textContent);
+    P('record counts 1 done, 1/1 on time', /^1done1\/1on time/.test(qa('#sgRecord .stats div').map(d => d.textContent).join('')), qa('#sgRecord .stats div').map(d => d.textContent).join('|'));
+    all = await rows();
+    const g3 = all.find(r => r.path === 'g/' + gid);
+    P('server stored the verified goal, health dropped', g3.data.s === 2 && g3.data.v === 2 && g3.data.d === TODAY && !('hl' in g3.data), JSON.stringify(g3.data));
 
-    // skills and the map react to the done goal
-    document.querySelector('[data-f="p1"]').click();
+    // discard a draft: it is deleted on the server
+    $('newDraft').click(); await until(() => $('dTitle'));
+    setv($('dTitle'), 'Scrap this idea');
+    await until(() => $('draftState').textContent === 'Draft saved' && synced());
+    all = await rows();
+    const scrap = all.find(r => live(r) && r.path.startsWith('g/') && r.data.t === 'Scrap this idea');
+    P('second draft saved', !!scrap);
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    P('discard removes the draft', await until(() => !$('draftForm') && !document.querySelector('[data-draft]') && synced()));
+    all = await rows();
+    P('server deleted it', scrap && !live(all.find(r => r.path === scrap.path)));
+
+    // skills and the map react to the done goal; drafts and skills follow the person
     await tab('skills');
     P('skill library marks threat modeling proven for Momon', await until(() => document.querySelector('[data-skill="w-tm"]').classList.contains('owned')));
-    P('route trail starts with a proven step', qa('#trail li')[0].classList.contains('owned'));
     P('route suggests next steps', qa('#trail li.rec').length === 3, qa('#trail li.rec').length);
     await tab('map');
     P('map draws the skill graph', await until(() => qa('.react-flow__node').length > 20), qa('.react-flow__node').length);
-    P('map shows proven, suggested, goal and probe nodes', !!document.querySelector('.mnode.owned') && !!document.querySelector('.mnode.rec') && !!document.querySelector('.mnode.goal') && !!document.querySelector('.mnode.probe'));
+    P('map shows proven, suggested and goal nodes', !!document.querySelector('.mnode.owned') && !!document.querySelector('.mnode.rec') && !!document.querySelector('.mnode.goal'));
     P('map draws edges', qa('.react-flow__edge').length > 10, qa('.react-flow__edge').length);
 
-    // skill drawer
+    // skill drawer: "draft a goal" opens the formulator with the skill picked
     await tab('skills');
     document.querySelector('[data-skill="w-proxy"]').click();
     P('skill drawer opens', await until(() => $('skillDrawer')));
     const links = qa('#skillDrawer a');
     P('drawer resources are safe https links', links.length >= 2 && links.every(a => a.href.startsWith('https://') && a.rel.includes('noopener') && a.target === '_blank'));
     $('makeGoal').click();
-    P('"Make it a goal" prefills a goal', await until(() => $('goalForm') && $('gTitle').value === 'Intercepting proxy: Burp or ZAP'), $('gTitle') && $('gTitle').value);
-    cancel('gdlg');
+    P('drawer opens a draft with the skill picked', await until(() => $('draftForm') && document.querySelector('#draftForm [data-pick="w-proxy"][aria-pressed="true"]') && $('dTitle').value === ''));
+    btn('draftForm', 'Close').click();
+    P('an unnamed draft closes without saving', await until(() => !$('draftForm')) && (await rows()).filter(r => live(r) && r.path.startsWith('g/')).length === 1);
 
-    // a probe ends in a decision; "make it a goal" links the new goal to the probe
-    await tab('goals');
-    await until(() => document.querySelector('[data-person="p1"] [data-close-probe]'));
-    const probeEl = document.querySelector('[data-person="p1"] [data-probe]');
-    const probeId = probeEl.dataset.probe;
-    probeEl.querySelector('[data-close-probe]').click();
+    // member card: new goal for another person
+    document.querySelector('[data-mbuild="p3"]').click();
+    P('member card opens a draft for Baksas', await until(() => $('draftForm') && $('draftForm').textContent.includes('Baksas') && document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true'));
+    btn('draftForm', 'Close').click();
+
+    // a probe ends in a decision; "make it a goal" opens a draft linked to the probe
+    await api('board_save', { p_tok: tok2, p_items: [['q/pr1', { t: 'Is PNPT the right first cert?', o: 1, h: 2 }]] });
+    await tab('probes');
+    document.querySelector('[data-f="p1"]').click();
+    await until(() => document.querySelector('[data-probe="pr1"] [data-close-probe]'), 60000);
+    document.querySelector('[data-probe="pr1"] [data-close-probe]').click();
     await until(() => $('probeForm'));
     $('qSave').click();
     P('closing a probe needs a finding and a decision', await until(() => /what you found/.test($('qWarn').textContent), 3000), $('qWarn').textContent);
     setv($('qFinding'), 'PNPT fits a developer best: practical and web-heavy');
     document.querySelector('input[name="qOutcome"][value="goal"]').click();
     $('probeForm').requestSubmit();
-    P('outcome "goal" opens a new goal', await until(() => $('goalForm') && /From the probe/.test($('gNotes').value)));
-    setv($('gTitle'), 'Book the PNPT exam'); $('goalForm').requestSubmit();
-    await until(() => goalByTitle('Book the PNPT exam') && synced());
-    all = await api('board_sync', { p_tok: tok2, p_since: 0 });
-    const pg = all.find(r => r.path.startsWith('g/') && r.data.t === 'Book the PNPT exam'), pq = all.find(r => r.path === 'q/' + probeId);
-    P('server links the goal to its probe', pg && pg.data.f === probeId && pq.data.s === 1 && pq.data.r === 1 && pq.data.f.startsWith('PNPT'), JSON.stringify([pg && pg.data, pq && pq.data]));
+    P('outcome "goal" opens a draft named after the probe', await until(() => $('draftForm') && $('dTitle').value === 'Is PNPT the right first cert?'));
+    P('probe draft saves itself', await until(() => $('draftState').textContent === 'Draft saved' && synced()));
+    all = await rows();
+    const pg = all.find(r => live(r) && r.path.startsWith('g/') && r.data.f === 'pr1'), pq = all.find(r => r.path === 'q/pr1');
+    P('server links the draft to its probe', pg && pg.data.s === 4 && pq.data.s === 1 && pq.data.r === 1 && pq.data.f.startsWith('PNPT'), JSON.stringify([pg && pg.data, pq && pq.data]));
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    await until(() => !$('draftForm') && synced());
     document.querySelector('[data-f="all"]').click();
 
     // another device: add, change and delete; this page picks it up through delta sync
@@ -147,7 +218,7 @@ const cancel = id => qa('button', $(id)).find(b => b.textContent === 'Cancel').c
     P('learning stack shows the technology', await until(() => qa('.tb').length === 1, 60000));
     qa('.tb .caps input')[1].click();
     await until(() => synced()); await sleep(400);
-    const t = (await api('board_sync', { p_tok: tok2, p_since: 0 })).find(r => r.path === 't/x1').data;
+    const t = (await rows()).find(r => r.path === 't/x1').data;
     P('second capability stored as bit value 2', t.d === 2, JSON.stringify(t));
 
     // cleaning and escaping
@@ -178,6 +249,19 @@ const cancel = id => qa('button', $(id)).find(b => b.textContent === 'Cancel').c
     setv($('q'), 'line one');
     P('search filters the board', await until(() => qa('.card').length === 1), qa('.card').length);
     setv($('q'), '');
+
+    // languages: Russian everywhere, kept on the device, English back
+    document.querySelector('[data-lang="ru"]').click();
+    P('Russian switches the tabs', await until(() => document.querySelector('[data-tab="goals"]').textContent === 'Короткие цели'), document.querySelector('[data-tab="goals"]').textContent);
+    P('language kept on the device and set on <html>', localStorage.getItem('opsLang') === 'ru' && document.documentElement.lang === 'ru');
+    P('sync status in Russian', await until(() => $('sync').textContent === 'Синхронизировано'), $('sync').textContent);
+    await tab('skills');
+    P('skill library in Russian', document.querySelector('[data-skill="w-tm"]').textContent.includes('Моделирование угроз'), document.querySelector('[data-skill="w-tm"]').textContent);
+    await tab('goals');
+    P('short goals tab in Russian', /Короткие цели/.test($('shortGoals').textContent) && /Черновики/.test($('shortGoals').textContent));
+    P('no raw keys on screen', !/\b(sg|tab|app|rec|common|status|col|state)\.[a-z]+[A-Z.]?/.test(document.body.innerText), (document.body.innerText.match(/\b(sg|tab|app|rec|common|status|col|state)\.[a-zA-Z.]+/) || [''])[0]);
+    document.querySelector('[data-lang="en"]').click();
+    P('English comes back', await until(() => document.querySelector('[data-tab="goals"]').textContent === 'Short goals') && localStorage.getItem('opsLang') === 'en');
 
     // idle traffic
     await sleep(45000);

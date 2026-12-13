@@ -12,15 +12,18 @@ import type { BoardData, Kind } from '../model/types';
 
 type Rec = Record<string, unknown>;
 export type SyncState = 'ok' | 'demo' | 'busy' | 'bad';
-export interface Banner { msg: string; sticky: boolean; at: number }
+/** A banner message: a key from src/i18n with its parameters. */
+export interface Banner { key: string; params?: Record<string, string | number>; sticky: boolean; at: number }
 export interface Snapshot {
   board: BoardData;
   locked: boolean;
   loaded: boolean;
   empty: boolean;
   sync: SyncState;
+  /** message key for the sync status */
   syncText: string;
   banner: Banner | null;
+  /** message key for the sign-in screen, or '' */
   gateMsg: string;
 }
 export type SaveItem = { [K in keyof typeof encode]: [K, string, Parameters<(typeof encode)[K]>[0]] }[keyof typeof encode];
@@ -34,17 +37,17 @@ const touched = new Map<string, number>();
 let tick = 0;
 let tok = '', online = true, loaded = false, busy = false, needFull = false;
 let lastRev = 0, lastSync = 0, delay = FAST, timer = 0, bannerTimer = 0;
-let locked = true, gateMsg = '', banner: Banner | null = CONFIG_MSG ? { msg: CONFIG_MSG, sticky: true, at: 0 } : null;
+let locked = true, gateMsg = '', banner: Banner | null = CONFIG_MSG ? { key: CONFIG_MSG, sticky: true, at: 0 } : null;
 let board = emptyBoard();
 let snap: Snapshot = makeSnap();
 const listeners = new Set<() => void>();
 
 function syncLabel(): [SyncState, string] {
-  if (!ONLINE) return ['demo', 'Demo: saved in this browser only'];
-  if (pending.size) return ['busy', 'Saving…'];
-  if (!online) return ['bad', 'Offline, retrying'];
-  if (!loaded) return ['busy', 'Loading…'];
-  return ['ok', 'Synced'];
+  if (!ONLINE) return ['demo', 'sync.demo'];
+  if (pending.size) return ['busy', 'sync.saving'];
+  if (!online) return ['bad', 'sync.offline'];
+  if (!loaded) return ['busy', 'sync.loading'];
+  return ['ok', 'sync.ok'];
 }
 function makeSnap(): Snapshot {
   const [sync, syncText] = syncLabel();
@@ -60,10 +63,11 @@ export const subscribe = (l: () => void) => { listeners.add(l); return () => { l
 export const getSnapshot = () => snap;
 export const useBoard = () => useSyncExternalStore(subscribe, getSnapshot);
 
-export function note(msg: string, sticky = false) {
+/** Shows a banner message (a key from src/i18n); an empty key hides it. */
+export function note(key: string, params?: Record<string, string | number>, sticky = false) {
   clearTimeout(bannerTimer);
-  banner = msg ? { msg, sticky, at: Date.now() } : null;
-  if (msg && !sticky) bannerTimer = window.setTimeout(() => { banner = null; emit(); }, 7000);
+  banner = key ? { key, params, sticky, at: Date.now() } : null;
+  if (key && !sticky) bannerTimer = window.setTimeout(() => { banner = null; emit(); }, 7000);
   emit();
 }
 
@@ -85,13 +89,25 @@ async function rpc(fn: string, body: Rec): Promise<unknown> {
   } finally { clearTimeout(to); }
 }
 
+// Server messages (sql/2-checks.sql) that have a translated text.
+const SERVER_REASONS: Record<string, string> = {
+  'proof of done is required': 'err.proof',
+  'a teammate has to verify the proof': 'err.verify',
+  'a closed probe needs a finding and an outcome': 'err.probe',
+  'a measure needs a baseline and a different target': 'err.measure',
+  'unknown member': 'err.member',
+};
+
 function fail(e: unknown) {
   const m = String((e as Error)?.message ?? e);
-  if (/bad session/.test(m)) { lock('Your session has ended. Enter the password again.'); return; }
-  note(/board is full/.test(m) ? 'The board is full: its size limit keeps it inside the free plan. Delete old items to make room.'
-    : /^bad value: /.test(m) ? 'Not saved: ' + m.slice(11) + '.'
-      : /too long|bad value|bad path|bad item/.test(m) ? 'Not saved: a field is too long or has an unexpected value.'
-        : 'Could not save (' + m.slice(0, 80) + '). The change was undone; try again.', true);
+  if (/bad session/.test(m)) { lock('gate.ended'); return; }
+  const reason = m.startsWith('bad value: ') ? m.slice(11) : '';
+  if (/board is full/.test(m)) note('err.full', undefined, true);
+  else if (reason && SERVER_REASONS[reason]) note(SERVER_REASONS[reason], undefined, true);
+  else if (reason) note('err.reason', { reason }, true);
+  else if (/bad path/.test(m)) note('err.path', undefined, true);
+  else if (/too long|bad value|bad item/.test(m)) note('err.value', undefined, true);
+  else note('err.other', { reason: m.slice(0, 80) }, true);
 }
 
 function loadLocal() {
@@ -166,7 +182,7 @@ export async function sync(full = false): Promise<void> {
     emit(changed);
   } catch (e) {
     busy = false;
-    if (/bad session/.test((e as Error).message)) { lock('Your session has ended. Enter the password again.'); return; }
+    if (/bad session/.test((e as Error).message)) { lock('gate.ended'); return; }
     online = false; delay = Math.min(SLOW, delay * 2); if (full) needFull = true;
     emit();
   }
@@ -192,19 +208,19 @@ function unlock() {
   else { loadLocal(); loaded = true; emit(true); }
 }
 
-/** Returns '' when signed in, otherwise the message to show. */
+/** Returns '' when signed in, otherwise the key of the message to show. */
 export async function login(pw: string, remember: boolean): Promise<string> {
   try {
     const t = await rpc('board_login', { p_pw: pw, p_remember: remember });
-    if (typeof t !== 'string' || !TOKEN_RE.test(t)) return 'Wrong password.';
+    if (typeof t !== 'string' || !TOKEN_RE.test(t)) return 'gate.wrong';
     tok = t;
     try { (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, tok); } catch { /* storage blocked */ }
     unlock();
     return '';
   } catch (e) {
     return /too many attempts/.test((e as Error).message)
-      ? 'Too many wrong passwords. Wait 10 minutes and try again.'
-      : 'Cannot reach the board right now. Try again in a moment.';
+      ? 'gate.tooMany'
+      : 'gate.unreachable';
   }
 }
 export async function logout() {
