@@ -39,9 +39,13 @@ export function tn(key: string, n: number, params?: Record<string, string | numb
 }
 export const locale = () => (lang === 'ru' ? 'ru-RU' : 'en-GB');
 
-// ---------- library texts (skills, areas, routes) ----------
+// ---------- library texts (skills, areas, routes, goal builder blocks) ----------
 type LibSkill = { name: string; doneWhen: string; why: string };
-const LIB = ruLib as unknown as { skills: Record<string, LibSkill>; areas: Record<string, [string, string]>; paths: Record<string, { headline: string; style: string }> };
+type LibBlock = { text?: string; line?: string; title?: string; label?: string };
+const LIB = ruLib as unknown as {
+  skills: Record<string, LibSkill>; areas: Record<string, [string, string]>; paths: Record<string, { headline: string; style: string }>;
+  blocks: Record<string, LibBlock>;
+};
 
 export function skillText(s: { id: string; name: string; doneWhen: string; why: string }): LibSkill {
   const r = lang === 'ru' ? LIB.skills[s.id] : undefined;
@@ -52,4 +56,9 @@ export function areaText(area: string, name: string, blurb: string): [string, st
 }
 export function pathText(pid: string, p: { headline: string; style: string }) {
   return (lang === 'ru' ? LIB.paths[pid] : undefined) ?? p;
+}
+/** A goal builder block in the current language: its texts, the rest (id, numbers, controls) unchanged. */
+export function blockText<T extends { id: string }>(b: T): T {
+  const r = lang === 'ru' ? LIB.blocks[b.id] : undefined;
+  return r ? { ...b, ...r } : b;
 }

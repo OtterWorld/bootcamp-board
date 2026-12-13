@@ -88,6 +88,8 @@ filter, then "I am"). Three sections:
    what you want to be able to do (skill chips from the person's route, optional) → goal →
    done when → measure (optional) → time box (3, 5, 7, 10 or 14 days) → up to 5 steps →
    live formulation checks → *Start goal* or *Discard draft*. No templates are filled in for you.
+   A person with written blocks (Baksas so far) gets the **goal builder** here instead: picks in
+   a fixed corridor and a small mind map, no typing ([motivation.md](motivation.md)).
 3. **Record**: the measures from §5 and the finished goals (done and dropped) with their
    final measure and whether they finished on time.
 
@@ -114,13 +116,7 @@ Probes have their own **Probes** tab; a probe closed as "make it a goal" opens a
   baseline and target; health and verifier are dropped where they don't apply; status 5 is refused.
 
 ## 9. Later
-- **Next feature after spec/sync: why this goal, and what the outside world says.** Formulating
-  a goal should start from motivation, not only from a skill:
-  - Payoff: how will this goal help me in the next 2 to 3 months, in daily life or at work?
-  - Outside feedback: what did I learn about how a real industry works in this area: its limits,
-    the current approaches in other industries, and whether there is anything here for me to
-    pursue? Captured when the goal is finished, so the record shows what each goal opened up.
-  To be planned in this spec (new formulator questions, data keys, record view) before building.
+- **Goal builder (motivation in blocks)**: see [motivation.md](motivation.md) (v1 built for Baksas).
 - History of check-ins (today only the last one is kept).
 - Weekly review screen for the whole team.
 - Reminders outside the board (email, chat).

@@ -179,10 +179,77 @@ const TODAY = ymd(new Date());
     btn('draftForm', 'Close').click();
     P('an unnamed draft closes without saving', await until(() => !$('draftForm')) && (await rows()).filter(r => live(r) && r.path.startsWith('g/')).length === 1);
 
-    // member card: new goal for another person
+    // member card: a new goal for Baksas opens the goal builder (spec/short-goals/motivation.md)
     document.querySelector('[data-mbuild="p3"]').click();
-    P('member card opens a draft for Baksas', await until(() => $('draftForm') && $('draftForm').textContent.includes('Baksas') && document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true'));
-    btn('draftForm', 'Close').click();
+    P('member card opens the goal builder for Baksas', await until(() => $('builder') && $('builder').textContent.includes('Baksas') && document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true'));
+    const lv = () => document.querySelector('#builder [data-level]')?.dataset.level;
+    const blk = id => document.querySelector(`#builder [data-block="${id}"]`);
+    const savedB = async () => { await sleep(250); await until(() => $('draftState') && $('draftState').textContent === 'Draft saved' && synced()); await sleep(300); };
+    const baksasGoals = async () => (await rows()).filter(r => live(r) && r.path.startsWith('g/') && r.data.o === 3);
+    P('builder offers the next three route skills', JSON.stringify(qa('#builder [data-bskill]').map(x => x.dataset.bskill)) === '["s-ssh","s-firewall","s-patch"]' && lv() === 'skill',
+      qa('#builder [data-bskill]').map(x => x.dataset.bskill).join());
+    P('Start disabled and nothing saved before the first pick', $('gbStart').disabled && !(await baksasGoals()).length);
+    $('gbAllSkills').click();
+    P('"Show the whole route" lists all 18 route skills, Windows last', await until(() => qa('#builder [data-bskill]').length === 18) && qa('#builder [data-bskill]').at(-1).dataset.bskill === 's-windows');
+    document.querySelector('[data-bskill="s-firewall"]').click();
+    P('picking a skill opens "leads to"', await until(() => lv() === 'lead'), lv());
+    await savedB();
+    let bd = (await baksasGoals())[0];
+    P('server: a draft for Baksas with the skill as first pick', bd && bd.data.s === 4 && JSON.stringify(bd.data.bl) === '["s-firewall"]' && JSON.stringify(bd.data.k) === '["s-firewall"]' && bd.data.t === 'Host firewall', bd && JSON.stringify(bd.data));
+    const bid = bd ? bd.path.slice(2) : '';
+    P('leads to: a bots block and an audit block naming both frameworks', !!blk('fw-bots') && !!blk('fw-audit') && blk('fw-audit').textContent.includes('ISO 27001 A.8.20 · SOC 2 CC6.6'));
+    blk('fw-bots').click();
+    await until(() => lv() === 'proof' && blk('fw-ports'));
+    blk('fw-ports').click();
+    P('a proof with numbers stays open with its slots', await until(() => $('gbA') && lv() === 'proof') && $('gbA').value === '6' && $('gbB').value === '2');
+    document.querySelector('[data-dec="gbB"]').click();
+    P('− lowers the after number and the line follows', await until(() => $('gbB').value === '1' && $('gbLine').textContent.includes('went from 6 to 1')), $('gbLine').textContent);
+    $('gbNext').click();
+    P('size offers the suggested box first', await until(() => lv() === 'size') && JSON.stringify(qa('#builder [data-bsize]').map(x => x.dataset.bsize)) === '["5","7"]');
+    document.querySelector('[data-bsize="5"]').click();
+    P('with the core picked, Start is enabled and the optional step is open', await until(() => !$('gbStart').disabled && lv() === 'step'));
+    blk('fw-nmap').click();
+    P('the map shows every pick and the whole sentence', await until(() => $('gbLine').textContent === 'Scanning bots see only the ports I meant to open on my lab server: open ports seen from outside went from 6 to 1. Written up in 5 days.'
+      && qa('#builder .mm-node.set').length === 6), $('gbLine').textContent);
+    P('the map draws a line to each node', qa('#builder .mm-lines line').length === 6, qa('#builder .mm-lines line').length);
+    await savedB();
+    bd = (await rows()).find(r => r.path === 'g/' + bid);
+    P('server: picks, title, done-when, measure, due and step', bd && JSON.stringify(bd.data.bl) === '["s-firewall","fw-bots","fw-ports","fw-nmap"]' && bd.data.t === 'Firewall: open ports seen from outside 6 → 1'
+      && bd.data.w.endsWith('Plus a half-page write-up.') && bd.data.ml === 'open ports from outside' && bd.data.mb === 6 && bd.data.mt === 1 && bd.data.u === plus(5)
+      && JSON.stringify(bd.data.st) === '["Scan the lab server with Nmap from another machine and save the list"]', bd && JSON.stringify(bd.data));
+    await tab('board'); await tab('goals');
+    P('the built draft is listed after leaving the tab', await until(() => document.querySelector(`[data-draft="${bid}"]`)));
+    document.querySelector(`[data-draft="${bid}"]`).click();
+    P('it reopens in the builder with the same picks', await until(() => $('builder') && lv() === 'step' && blk('fw-nmap')?.getAttribute('aria-pressed') === 'true' && $('gbLine').textContent.includes('6 to 1')), lv());
+    document.querySelector('[data-reopen="lead"]').click();
+    await until(() => lv() === 'lead');
+    blk('fw-audit').click();
+    P('changing "leads to" keeps the proof and the step', await until(() => lv() === 'step' && $('gbLine').textContent.startsWith('I can show an auditor network security evidence') && $('gbLine').textContent.includes('6 to 1')), $('gbLine').textContent);
+    document.querySelector('[data-reopen="skill"]').click();
+    await until(() => lv() === 'skill');
+    document.querySelector('[data-bskill="s-ssh"]').click();
+    P('a new skill clears leads, proof and step but keeps the size', await until(() => lv() === 'lead' && document.querySelector('[data-row="proof"]').classList.contains('locked') && document.querySelector('[data-row="size"]').classList.contains('done')), lv());
+    await savedB();
+    bd = (await rows()).find(r => r.path === 'g/' + bid);
+    P('server: only the new skill picked; measure, done-when and step gone', bd && JSON.stringify(bd.data.bl) === '["s-ssh"]' && bd.data.t === 'Harden SSH' && !('ml' in bd.data) && !('st' in bd.data) && !('w' in bd.data) && bd.data.u === plus(5), bd && JSON.stringify(bd.data));
+    blk('ssh-bots').click(); await until(() => lv() === 'proof');
+    blk('ssh-red').click(); await until(() => $('gbNext'));
+    $('gbNext').click();
+    P('size kept: straight to the optional step', await until(() => lv() === 'step' && !$('gbStart').disabled));
+    blk('ssh-scan').click();
+    P('Start names the step', await until(() => $('gbStart').textContent === 'Start goal with 1 step'), $('gbStart').textContent);
+    $('gbStart').click();
+    P('the started goal shows under Now with the built title', await until(() => goalByTitle('SSH: ssh-audit red findings 6 → 0') && !$('builder') && synced()));
+    all = await rows();
+    const gs = all.find(r => r.path === 'g/' + bid), sc = all.filter(r => live(r) && r.path.startsWith('c/') && r.data.gl === bid);
+    P('server: active goal keeps its picks, starts today, due in 5 days', gs && !gs.data.s && gs.data.sd === TODAY && gs.data.u === plus(5) && JSON.stringify(gs.data.bl) === '["s-ssh","ssh-bots","ssh-red","ssh-scan"]'
+      && gs.data.mb === 6 && gs.data.mt === 0 && !('st' in gs.data), gs && JSON.stringify(gs.data));
+    P('...and the first step became a backlog card for Baksas', sc.length === 1 && sc[0].data.o === 3 && sc[0].data.k === 's-ssh' && sc[0].data.t === 'Run ssh-audit on the lab server and save the report', JSON.stringify(sc.map(r => r.data)));
+    $('newDraft').click();
+    P('with SSH under way, the builder suggests the next skills', await until(() => $('builder') && JSON.stringify(qa('#builder [data-bskill]').map(x => x.dataset.bskill)) === '["s-firewall","s-patch","s-sudo"]'),
+      qa('#builder [data-bskill]').map(x => x.dataset.bskill).join());
+    btn('builder', 'Close').click();
+    await until(() => !$('builder'));
 
     // a probe ends in a decision; "make it a goal" opens a draft linked to the probe
     await api('board_save', { p_tok: tok2, p_items: [['q/pr1', { t: 'Is PNPT the right first cert?', o: 1, h: 2 }]] });
@@ -321,7 +388,17 @@ const TODAY = ymd(new Date());
     P('skill library in Russian', document.querySelector('[data-skill="w-tm"]').textContent.includes('Моделирование угроз'), document.querySelector('[data-skill="w-tm"]').textContent);
     await tab('goals');
     P('short goals tab in Russian', /Короткие цели/.test($('shortGoals').textContent) && /Черновики/.test($('shortGoals').textContent));
-    P('no raw keys on screen', !/\b(sg|tab|app|rec|common|status|col|state)\.[a-z]+[A-Z.]?/.test(document.body.innerText), (document.body.innerText.match(/\b(sg|tab|app|rec|common|status|col|state)\.[a-zA-Z.]+/) || [''])[0]);
+    document.querySelector('[data-sgp="p3"]').click();
+    await until(() => document.querySelector('[data-sgp="p3"]').getAttribute('aria-pressed') === 'true'); await sleep(100);
+    $('newDraft').click();
+    await until(() => document.querySelector('#builder [data-bskill="s-firewall"]'));
+    document.querySelector('#builder [data-bskill="s-firewall"]').click();
+    P('goal builder, blocks and line in Russian', await until(() => $('builder').textContent.includes('Собираем цель для Baksas') && document.querySelector('#builder [data-block="fw-bots"]')?.textContent.includes('Боты отскакивают')
+      && $('gbLine').textContent.startsWith('Межсетевой экран хоста')), $('builder') && $('builder').textContent.slice(0, 160));
+    P('no raw keys on screen', !/\b(sg|gb|tab|app|rec|common|status|col|state)\.[a-z]+[A-Z.]?/.test(document.body.innerText), (document.body.innerText.match(/\b(sg|gb|tab|app|rec|common|status|col|state)\.[a-zA-Z.]+/) || [''])[0]);
+    await until(() => $('draftState') && $('draftState').textContent === 'Черновик сохранён' && synced(), 10000);
+    $('discardDraft').click(); await sleep(200); $('discardDraft').click();
+    await until(() => !$('builder') && synced());
     document.querySelector('[data-lang="en"]').click();
     P('English comes back', await until(() => document.querySelector('[data-tab="goals"]').textContent === 'Short goals') && localStorage.getItem('opsLang') === 'en');
 

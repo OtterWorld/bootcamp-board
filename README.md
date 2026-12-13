@@ -12,6 +12,11 @@ which the database exchanges for a session.
     optional number to move, time box, first steps) and shows which checks pass. Drafts save
     themselves while you type. **Start** needs a name, a *done when* and a due date 3 to 14
     days ahead; it makes the goal active and turns the steps into backlog cards in one save.
+    Baksas gets the **goal builder** instead: no typing, a corridor of picks (skill → what it
+    leads to → a lab proof with before/after numbers → size → optional first step) and a small
+    mind map whose centre is one sentence to say in an interview. Each pick is saved.
+    Blocks are written per person (`src/library/blocks.ts`); Momon and Arch keep the formulator
+    until theirs exist. Plan: `spec/short-goals/motivation.md`.
   - **Now**: running goals with their measure, time used, pace, steps and a **Check in**
     (current value and *on track / at risk / blocked*), suggested after 3 quiet days.
   - **Record**: done, on time, median days, dropped, and the finished goals.
@@ -28,9 +33,9 @@ which the database exchanges for a session.
   Academy, OverTheWire, MITRE ATT&CK, CIS, NIST, tool docs). The text is ours; sources are linked.
 - **Routes** (`src/library/paths.ts`) are a suggested order through the library for each person,
   with a default time box:
-  - Momon: proactive AppSec in the code he ships, then a pentest crash course.
+  - Momon: proactive AppSec in shipped code, then a pentest crash course.
   - Arch: security basics only, one small win at a time.
-  - Baksas: short bursts that harden, watch and respond on the servers he runs.
+  - Baksas: short bursts that harden, watch and respond on real servers.
 - **The map** draws one person's skills as a graph with fog of war. A skill is *proven* when a
   goal or card with it is verified, *in progress* while one is open, *scouted* when a probe looks
   at it, *next* when everything it builds on is proven, and in the fog otherwise. Probes and
@@ -78,8 +83,9 @@ is kept on the device). Texts live in `src/i18n/`: `en.json`, `ru.json` and
    | `9-goal-measures.sql` | only for databases set up before short goals (run after 8) | a draft with `"st": ["Level 0"]` |
    | `10-tune-sync.sql` | only for databases set up before sync tuning (run after 9) | `rev_index` true, `auth_reads_first` true |
    | `11-save-conflicts.sql` | only for databases set up before conflict checks (run after 10, before deploying) | `returns_json` true, `web_can_save` true |
+   | `12-goal-blocks.sql` | only for databases set up before the goal builder (run after 11, before deploying) | a cleaned draft with `"bl": ["s-firewall", "fw-bots"]` |
 
-   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 11). Never run an
+   A fresh install needs phases 1 to 6 only (they already include fixes 7 to 12). Never run an
    older fix after a newer one (after fix 11 the database refuses them). Any time
    later, `sql/health.sql` (read-only) shows one row per check: `ok`, `info` or `CHECK`. If
    Supabase warns about "destructive operations", that is `create or replace` or the cleanup

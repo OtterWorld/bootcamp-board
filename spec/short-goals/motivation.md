@@ -1,0 +1,194 @@
+# Short goals: the goal builder (motivation in blocks)
+
+Status: v1 built (fix 12). Extends [README.md](README.md): same goal record, one new key.
+First person: Baksas (p3). Momon and Arch keep the typed formulator until their blocks are written.
+
+## 1. Purpose
+Nobody starts with a clear goal. The board should not wait for a person to type one; it should
+hand them pieces to choose from, one decision at a time, and show the goal growing as a small
+mind map. Each piece says what the skill **leads to**: bots that bounce off, or evidence an
+auditor accepts. The person ends with a short, provable goal and one sentence they could say in
+an interview, without typing anything but a number.
+
+Baksas wants to join a startup where bots and compliance are everywhere (SOC 2, ISO 27001).
+The blocks are written for that: proofs live in a lab and come with a half-page write-up to
+show; audit blocks name the control in both frameworks.
+
+## 2. Concepts
+| Word | Meaning |
+|---|---|
+| Block | One choice card: a short line, picked by a tap. Never a finished goal: blocks are pieces. |
+| Corridor | The fixed order of levels. One level is open at a time; the next opens after a pick. |
+| Level | ① Skill → ② Leads to → ③ Proof → ④ Size are the **core** (required, in order). ⑤ First step is **optional**. |
+| Leads to | What the skill gets you. Two kinds: **Bots bounce off** (only where it fits the skill) and **Audit evidence** (names an ISO 27001:2022 Annex A control, or clause 6.1.2 for risk assessment, and a SOC 2 criterion). |
+| Proof | A lab result, plus a half-page write-up. Most have two number slots (before → after) that become the goal's measure; a few are a plain yes/no result. |
+| Slot | A number in a proof block, changed with − / + (or typed). The only input that is not a tap. |
+| Interview line | One sentence composed from the picks, shown at the centre of the map. Derived, never stored. |
+| Block set | The blocks written for one person and skill: 1–2 per level (decided: fewer is better). |
+
+## 3. Decisions (with Momon, 2026-12-13)
+| Question | Decision |
+|---|---|
+| Order of levels | Skill first |
+| Layout | Corridor on the left, live mind map on the right; on a phone the map goes under the corridor |
+| Strictness | Strict core in order; optional extras; changing an earlier pick clears the picks that depend on it |
+| Baksas's context | Wants to join a bot-and-compliance-heavy startup (not the current job) → lab proofs |
+| Frameworks | Both SOC 2 and ISO 27001, with control numbers |
+| Leads-to kinds | Bots bounce off, Audit evidence |
+| Proof form | Lab result + half-page write-up |
+| Interview line | Yes, at the centre of the map |
+| Who notices | The team only, which is the existing teammate verification: shown as a fixed node, not a level |
+| Blocks per level | 1–2 |
+| Skills offered | The next 3 on the route (not done, prerequisites met), plus "show whole route" |
+| Skills per goal | One |
+| Momon and Arch | Keep the typed formulator until their blocks exist |
+| Route | Windows and Wireshark move to the end of Baksas's route |
+
+## 4. Data
+Same path `g/<id>`. One new key (page: `src/model/codec.ts`; server: `board.clean`, kind `g`;
+live database patched by `sql/12-goal-blocks.sql`):
+
+| Key | Field | Rules | Kept for |
+|---|---|---|---|
+| `bl` | builder picks | array of 1–4 ids, each `^[a-z0-9-]{1,40}$`, none twice: the skill first, then the leads-to, proof and first-step blocks picked so far; empty is left out | all statuses |
+
+Everything else lands in fields that already exist, so the Now panel, pace and record work
+unchanged:
+
+| Pick | Goal field |
+|---|---|
+| Skill | `k` = [skill id] |
+| Proof | `t` title (block title with the slot numbers), `w` done-when (block text + "and a half-page write-up"), `ml`/`mb`/`mt` measure when the block has slots |
+| Size | time box → `u` due when the goal starts (3, 5, 7, 10 or 14 days; Baksas's default 7) |
+| First step | `st` = [step text]; on start it becomes a backlog card, as today |
+
+The skill comes first in `bl` so that a draft with only a skill picked is still recognised as
+built (it reopens in the builder). Before a proof is picked, the draft's title is the skill name.
+A block id the page no longer knows (content changed) is skipped; the stored title and done-when
+stay as they were.
+
+**Block library** (`src/library/blocks.ts`, our own text; Russian in `ru.library.json`):
+```
+BLOCKS[person][skillId] = {
+  leads:  [{ id, kind: 'bots' | 'audit', text, line, iso?, soc? }],   // 1–2
+  proofs: [{ id, title, text, line, label?, base?, target? }],        // 1–2; {a} {b} = slots
+  steps:  [{ id, text }],                                             // 1–2
+  days:   [suggested, alternative]                                    // two of the time boxes
+}
+```
+Control numbers are checked against ISO/IEC 27001:2022 Annex A and the AICPA Trust Services
+Criteria before they are written.
+
+Reference block set (Baksas, the first three skills offered):
+
+| Skill | Leads to | Proof | First step |
+|---|---|---|---|
+| Harden SSH | **Bots:** password-guessing bots get nothing (keys only, no root). **Audit:** secure authentication, ISO A.8.5 · SOC 2 CC6.1 | ssh-audit red findings {a} → {b} | Run ssh-audit on the lab server and save the report |
+| Host firewall | **Bots:** scanning bots see only the ports you meant. **Audit:** network security, ISO A.8.20 · SOC 2 CC6.6 | Ports open from outside {a} → {b} | Nmap the lab server from another machine |
+| Patch management | **Bots:** bots scanning for known CVEs find nothing old. **Audit:** vulnerability management, ISO A.8.8 · SOC 2 CC7.1 | Pending security updates {a} → {b} | Turn on unattended security updates |
+
+Interview line = lead line + proof line (with numbers) + size, for example:
+"Scanning bots see only the ports I meant to open on my lab server: open ports seen from outside
+went from 6 to 2. Written up in 7 days."
+
+Numbers are written so they read right for any value: "went from 6 to 1" in English, and
+"…: 1 вместо 6" in Russian (no number-noun agreement needed). Russian lines avoid gendered
+past-tense verbs ("я сделал/сделала"); passive or present forms are used instead.
+
+## 5. Lifecycle
+```
+① skill ──▶ ② leads to ──▶ ③ proof (slots) ──▶ ④ size ──▶ [⑤ first step] ──▶ Start goal
+   ▲ change: clears ②③⑤      ▲ any level can be reopened from its chip
+draft (autosaved on every pick) ──start──▶ active ──▶ … existing lifecycle (README §4)
+```
+- The first pick creates the draft on the server; every later pick is saved 0.6 s after it (quick
+  picks and − / + clicks become one save).
+- *Start goal* is enabled once the four core levels are picked. Starting does what it does
+  today (start date, due, steps → backlog cards).
+- Reopening a level (*Change*) shows its blocks with the current pick marked; picking another one
+  keeps the later picks unless they depended on it (only a new skill clears ②, ③ and ⑤).
+  *Continue* closes a reopened level without changing it.
+- Picking a proof with slots keeps that level open so the numbers can be set; *Continue* goes on.
+- The size sets the due date when it is picked (today + days). A draft left for days may fall
+  under 3 days left; the size level then opens again.
+- *Discard draft* works as today.
+
+## 6. Measures
+No new measures. The proof slots are the goal's measure, so pace, check-ins and the record
+treat a built goal like any other. The existing formulation checks run on the result and
+pass by construction (skill, done-when, measure, time box).
+
+## 7. Screens
+**Short goals tab**, person = Baksas: the formulator area becomes the builder.
+```
+┌ Building a goal for Baksas ─────┐  ┌ your goal (map) ───────────────────────┐
+│ ✓ Skill     Host firewall Change│  │            [SKILL Host firewall]       │
+│ ✓ Leads to  Bots bounce off  …  │  │                    │                   │
+│ ┌ 3. What will you show? ─────┐ │  │ [LEADS TO] ─ ( "Scanning bots see only │
+│ │ [▶ Open ports in an outside │ │  │   Bots       the ports I meant to open │
+│ │    Nmap scan down from 6    │ │  │   bounce     on my lab server: open    │
+│ │    to 1 …  + write-up ]     │ │  │   off        ports … went from 6 to 1."│
+│ │ Before [−] 6 [+] → After    │ │  │              ) ─ [PROOF Firewall: …]   │
+│ │        [−] 1 [+]            │ │  │     ╱            │            ╲        │
+│ │ [Continue →]                │ │  │ [SIZE ?]   [FIRST STEP     [CHECKED BY │
+│ └─────────────────────────────┘ │  │             optional]    a teammate]   │
+│ 4 Size  Open                    │  └────────────────────────────────────────┘
+│ 5 First step · optional         │
+└─────────────────────────────────┘
+[Discard draft]                                                    [Start goal]
+```
+- Left: all five levels in order. Done levels fold into one line with *Change*; levels not
+  reached yet are greyed; the open level shows its 1–2 blocks as large buttons. Level ① shows the
+  next 3 route skills that have blocks and a "Show the whole route" link (the whole route shows
+  by itself when none is left).
+- Right: a small mind map drawn with plain HTML/SVG (no React Flow, so the tab stays light):
+  the interview line in the centre, one node per level around it, empty levels shown as "?",
+  and the fixed "Checked by a teammate" node.
+- Below 760 px the map moves under the corridor; below 520 px it is one column without lines.
+- Drafts made with blocks reopen in the builder; older typed drafts open in the typed form.
+- Other ways in: *New draft*, the empty-board button and the member card open the builder; the
+  skill drawer opens it with the skill already picked when that skill has blocks (otherwise the
+  typed form); a probe closed as "make it a goal" opens the typed form, since it brings a title.
+- Momon and Arch see the typed formulator, unchanged.
+- Every visible text is in `en.json` / `ru.json`; block texts in `ru.library.json`.
+
+**Skills route**: Baksas's route ends with Wireshark, then Windows.
+
+## 8. Persistence
+- One save per pick through the normal save queue: spread the decoded draft so `_v` travels
+  (spec/sync), conflict banner and *Keep mine / Load latest* as for typed drafts.
+- `sql/12-goal-blocks.sql` replaces `board.clean`; phase 2 is updated so a fresh install
+  matches. Run it before deploying the page; older pages keep `bl` untouched (they spread the
+  record) and ignore it.
+
+## 9. Acceptance
+Database:
+1. `bl` with 1–4 good ids is kept on a draft and on every other status; an empty list is left out.
+2. Refused: not an array, more than 4, a bad or non-text id, an id listed twice.
+   Fix 12 runs on an installed database and restates `board.clean` exactly as phase 2 has it.
+
+Library (unit, `tests/i18n.test.mjs`):
+3. Every Baksas route skill has a block set: 1–2 leads, 1–2 proofs, 1–2 steps, two time boxes;
+   ids unique and not skill ids; every audit lead has `iso` and `soc` and names them in its
+   line; slots are consistent; filled texts fit the goal limits in both languages; every block
+   has its Russian texts with the same placeholders.
+
+Browser:
+4. Baksas's short-goals tab shows the builder; Momon's and Arch's show the typed formulator.
+5. Level ① offers at most 3 skills, in route order, none done, prerequisites met.
+6. Levels open in order; *Start goal* stays disabled until the core is picked.
+7. Each pick is on the server (`k`, `bl`, `t`, `w`, measure, due, step) without pressing Save;
+   leaving the tab and coming back reopens the builder at the same level with the same picks.
+8. Changing the skill clears leads, proof and step; changing the proof keeps the step.
+9. The map shows the picks and the interview line; − / + on a slot changes the line and `mb`/`mt`.
+10. *Start goal* makes an active goal that keeps `bl`, with the step as a backlog card; the next
+    skills offered move on.
+11. After switching to Russian, the corridor, blocks and line are in Russian.
+
+## 10. Later
+- Block sets for Momon (AppSec, pentest) and Arch (first steps), person by person.
+- "Write it myself": free text inside the builder for any level.
+- More leads-to kinds: customer questionnaire answer, career step.
+- The outside view from the first draft: after proof, how the industry does this, its limits,
+  how other industries solve it, and whether to pursue it; a payoff review about two months
+  after a goal is done; goals that build on an earlier one.
